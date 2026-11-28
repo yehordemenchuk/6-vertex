@@ -10,7 +10,7 @@ from app.exception.agent_exceptions import AgentError
 from app.logger import logger
 from app.ai.misc import setup_tracer
 from app.config import Config
-from app.persist.database import Base, engine
+from app.persist.database import Base, engine, migrate_chat_sessions
 from app.router.chat_router import chat_router, ask_router
 from app.router.session_router import session_router
 from fastapi.middleware.cors import CORSMiddleware
@@ -40,6 +40,8 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
     return JSONResponse({"error": "Internal server error"}, status_code=500)
 
 def build_app(title: str):
+    migrate_chat_sessions()
+
     Base.metadata.create_all(bind=engine)
 
     setup_tracer()
