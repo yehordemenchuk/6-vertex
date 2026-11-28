@@ -89,10 +89,36 @@ type Props = {
   active?: boolean;
   onHover?: (n: number | null) => void;
   cardRef?: (el: HTMLElement | null) => void;
+  // passenger-board receipts open the Observations tab instead of navigating
+  onOpenCommunity?: (airport: string) => void;
 };
 
-export function SourceCard({ source, index, lang, newer = false, domId, active = false, onHover, cardRef }: Props) {
-  const href = safeUrl(source.url);
+// A receipt that points at the passenger board: ".../community?airport=KSC" → "KSC".
+export function communityAirport(url: string): string | null {
+  try {
+    const u = new URL(url, 'http://localhost');
+    const code = u.searchParams.get('airport') ?? '';
+    return u.pathname.replace(/\/+$/, '').endsWith('/community') && /^[A-Za-z]{3}$/.test(code)
+      ? code.toUpperCase()
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export function SourceCard({
+  source,
+  index,
+  lang,
+  newer = false,
+  domId,
+  active = false,
+  onHover,
+  cardRef,
+  onOpenCommunity,
+}: Props) {
+  const community = communityAirport(source.url);
+  const href = community ? null : safeUrl(source.url);
   const conf = source.confidence ? CONFIDENCE[source.confidence] : undefined;
   const date = formatDate(source.last_updated, lang);
   const legal = isLegal(source);
@@ -127,7 +153,19 @@ export function SourceCard({ source, index, lang, newer = false, domId, active =
       <header className="source-head">
         {/* clamped to 2 lines visually; full title stays in the DOM and in the tooltip */}
         <h4 className="source-title" title={source.title}>
-          {href ? (
+          {community ? (
+            // Never follow the board URL: switch to the Observations tab for that airport.
+            <button
+              type="button"
+              className="source-link-btn"
+              onClick={() => onOpenCommunity?.(community)}
+              disabled={!onOpenCommunity}
+              aria-label={`${source.title} — ${t(lang, 'obsOpen')}`}
+            >
+              {source.title}
+              <span aria-hidden="true"> →</span>
+            </button>
+          ) : href ? (
             <a href={href} target="_blank" rel="noopener noreferrer">
               {source.title}
               <span className="sr-only"> {t(lang, 'opensNewTab')}</span>
@@ -143,6 +181,12 @@ export function SourceCard({ source, index, lang, newer = false, domId, active =
           <span className="badge-official">
             <span aria-hidden="true">✔ </span>
             {t(lang, 'official')}
+          </span>
+        )}
+        {community && (
+          <span className="badge-unverified">
+            <span aria-hidden="true">◌ </span>
+            {t(lang, 'unverifiedBadge')}
           </span>
         )}
         {newer && (

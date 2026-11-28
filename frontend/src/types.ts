@@ -22,6 +22,10 @@ export type Source = {
 // Facts the assistant asks for to finish the answer; the UI offers an inline input.
 export type FollowUpFact = 'flight_date';
 
+// Passenger observations board (/community). Unverified by design.
+export type CommunityPost = { text: string; airport: string; posted_at: string };
+export type CommunityPostRequest = { text: string; airport: string; user_uuid?: string };
+
 export type AskRequest = {
   question: string;
   lang: string;

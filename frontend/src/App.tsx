@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { ask, USE_MOCK } from './api';
+import { AIRPORT_RE, ask, USE_MOCK } from './api';
 import type { AskResponse } from './types';
 import { DEFAULT_LANG, LANGS, t, type Lang } from './i18n';
 import { EMPTY_FLIGHT, toPayload, type FlightForm, type FlightPayload } from './flight';
@@ -8,6 +8,7 @@ import { LanguageSwitcher } from './components/LanguageSwitcher';
 import { SuggestionChips } from './components/SuggestionChips';
 import { ReceiptLegend } from './components/ReceiptLegend';
 import { FlightPanel, flightSummary } from './components/FlightPanel';
+import { ObservationsPanel } from './components/ObservationsPanel';
 
 // Each turn remembers the language it was asked in and the flight details sent
 // with it: switching language later changes the UI chrome, never past answers.
@@ -26,6 +27,19 @@ function initialLang(): Lang {
     /* storage blocked — fall through */
   }
   return DEFAULT_LANG;
+}
+
+// Observations board: last chosen airport is remembered per browser.
+type Tab = 'chat' | 'obs';
+const AIRPORT_KEY = 'ask-airport-airport';
+function initialAirport(): string {
+  try {
+    const saved = localStorage.getItem(AIRPORT_KEY);
+    if (saved && AIRPORT_RE.test(saved)) return saved.toUpperCase();
+  } catch {
+    /* storage blocked */
+  }
+  return 'KSC';
 }
 
 const baseOf = (turn: Turn): TurnBase => ({
@@ -48,6 +62,27 @@ export default function App() {
   const scrollRef = useRef<HTMLDivElement>(null);
   const turnEls = useRef(new Map<number, HTMLLIElement>());
   const busy = turns.some((x) => x.state === 'loading');
+  const [tab, setTab] = useState<Tab>('chat');
+  const [airport, setAirport] = useState(initialAirport);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(AIRPORT_KEY, airport);
+    } catch {
+      /* ignore */
+    }
+  }, [airport]);
+
+  // A departure airport typed into "My flight" becomes the board's default airport.
+  useEffect(() => {
+    if (flightPayload?.from && AIRPORT_RE.test(flightPayload.from)) setAirport(flightPayload.from);
+  }, [flightPayload?.from]);
+
+  // A passenger-board receipt in the chat opens the board for that airport.
+  function openCommunity(code: string) {
+    setAirport(code);
+    setTab('obs');
+  }
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -147,7 +182,32 @@ export default function App() {
         </div>
       </header>
 
-      <div className="chat-scroll" ref={scrollRef}>
+      <nav className="tabs" aria-label={t(lang, 'tabsLabel')}>
+        <div className="tabs-inner" role="tablist">
+          {(['chat', 'obs'] as const).map((id) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              id={`tab-${id}`}
+              aria-selected={tab === id}
+              aria-controls={`panel-${id}`}
+              className={tab === id ? 'tab is-active' : 'tab'}
+              onClick={() => setTab(id)}
+            >
+              {t(lang, id === 'chat' ? 'tabChat' : 'tabObservations')}
+            </button>
+          ))}
+        </div>
+      </nav>
+
+      <div className="chat-scroll" id="panel-obs" role="tabpanel" aria-labelledby="tab-obs" hidden={tab !== 'obs'}>
+        <div className="chat">
+          <ObservationsPanel lang={lang} airport={airport} onAirportChange={setAirport} active={tab === 'obs'} />
+        </div>
+      </div>
+
+      <div className="chat-scroll" ref={scrollRef} id="panel-chat" role="tabpanel" aria-labelledby="tab-chat" hidden={tab !== 'chat'}>
         <main className="chat">
           <h2 className="sr-only">{t(lang, 'conversation')}</h2>
           {turns.length === 0 && (
@@ -199,6 +259,7 @@ export default function App() {
                       askedLang={turn.lang}
                       onComplete={() => reveal(turn.id)}
                       onFlightDate={turn.id === lastId && !busy ? answerFlightDate : undefined}
+                      onOpenCommunity={openCommunity}
                     />
                   )}
                   {turn.state === 'error' && (
@@ -219,7 +280,7 @@ export default function App() {
         </main>
       </div>
 
-      <footer className="composer">
+      <footer className="composer" hidden={tab !== 'chat'}>
         <div className="composer-inner">
           <SuggestionChips lang={lang} disabled={busy} onPick={(q) => send(q)} />
           {/* Flight panel sits beside (not inside) the form, so Enter in its fields never sends a question. */}

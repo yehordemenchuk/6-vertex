@@ -21,6 +21,7 @@ function pickMock(question, lang) {
   if (has(q, 'open at night', 'v noci', 'вночі', 'уночі')) return mocks.conflict;
   if (has(q, 'left luggage', 'batožin', 'багаж')) return mocks.unknown;
   if (has(q, 'flight date is', 'dátum môjho letu', 'дата мого рейсу')) return mocks.rights_dated;
+  if (has(q, 'taxi', 'share', 'queue', 'taxík', 'rad ', 'таксі', 'черг')) return mocks.community_answer;
   if (has(q, 'wheelchair', 'cancelled', 'vozík', 'zrušen', 'візк', 'візок', 'скасув')) return mocks.rights;
   if (has(q, 'pharmacy', 'lekáre', 'аптек')) {
     if (lang === 'sk') return mocks.answered_sk;
@@ -48,14 +49,54 @@ function sessionId() {
   }
 }
 
-async function postJson(path, body) {
-  const res = await fetch(`${API_BASE}${path}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+// One anonymous id per browser (not per tab), never shown to the user.
+const USER_KEY = 'ask-airport-user';
+export function userId() {
+  try {
+    let id = localStorage.getItem(USER_KEY);
+    if (!id) {
+      id = crypto.randomUUID();
+      localStorage.setItem(USER_KEY, id);
+    }
+    return id;
+  } catch {
+    return (userId.fallback ??= crypto.randomUUID());
+  }
+}
+
+// Errors carry the backend's own text ({ "error": "..." }) when there is one.
+export class ApiError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function request(path, options) {
+  const res = await fetch(`${API_BASE}${path}`, options);
+  if (!res.ok) {
+    let message = '';
+    try {
+      message = (await res.json())?.error ?? '';
+    } catch {
+      /* no JSON body */
+    }
+    throw new ApiError(res.status, message || `HTTP ${res.status}`);
+  }
   return res.json();
+}
+
+const postJson = (path, body) =>
+  request(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+// Register this tab's chat session with the user id once (best effort, never blocks a question).
+let sessionRegistered = false;
+function registerSession() {
+  if (sessionRegistered) return;
+  sessionRegistered = true;
+  postJson('/session/', { session_uuid: sessionId(), user_uuid: userId() }).catch(() => {
+    sessionRegistered = false;
+  });
 }
 
 // "2026-07-30 14:03" -> "2026-07-30T14:03" (valid for <time dateTime> and Date parsing).
@@ -99,7 +140,51 @@ export async function ask({ question, lang, flight }) {
     return Array.isArray(data?.sources) ? normalize(data) : fromChatResponse(data);
   }
 
+  registerSession();
   const body = { question, lang, session_uuid: sessionId() };
   if (flight) body.flight = flight;
   return normalize(await postJson('/ask', body));
+}
+
+// ---------- Passenger observations board (/community) ----------
+export const AIRPORT_RE = /^[A-Za-z]{3}$/;
+
+// Mock board: seeded from mocks.json (minutes_ago → posted_at at load), then kept in memory.
+let mockBoard = null;
+function board() {
+  if (!mockBoard) {
+    const now = Date.now();
+    mockBoard = (mocks.community ?? []).map((p) => ({
+      text: p.text,
+      airport: p.airport,
+      posted_at: new Date(now - p.minutes_ago * 60_000).toISOString(),
+    }));
+  }
+  return mockBoard;
+}
+
+/** Newest first. @param {string} airport 3-letter IATA code */
+export async function getCommunity(airport, limit = 50) {
+  const code = airport.toUpperCase();
+  if (USE_MOCK) {
+    await new Promise((r) => setTimeout(r, 250));
+    return board()
+      .filter((p) => p.airport === code)
+      .sort((a, b) => b.posted_at.localeCompare(a.posted_at))
+      .slice(0, limit);
+  }
+  const data = await request(`/community?airport=${encodeURIComponent(code)}&limit=${limit}`);
+  return Array.isArray(data) ? data.filter((p) => p && typeof p.text === 'string') : [];
+}
+
+/** @param {{text: string, airport: string}} post */
+export async function postCommunity({ text, airport }) {
+  const body = { text, airport: airport.toUpperCase(), user_uuid: userId() };
+  if (USE_MOCK) {
+    await new Promise((r) => setTimeout(r, 250));
+    const post = { text: body.text, airport: body.airport, posted_at: new Date().toISOString() };
+    board().push(post);
+    return post;
+  }
+  return postJson('/community', body);
 }

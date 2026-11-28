@@ -171,5 +171,46 @@
         "kind": "legal"
       }
     ]
+  },
+  "community": [
+    {
+      "airport": "KSC",
+      "minutes_ago": 4,
+      "text": "Security queue ~10 min right now."
+    },
+    {
+      "airport": "KSC",
+      "minutes_ago": 18,
+      "text": "Taking a taxi to the centre at 19:30, anyone to share?"
+    },
+    {
+      "airport": "KSC",
+      "minutes_ago": 75,
+      "text": "Check-in for the Vienna flight is very crowded, came early."
+    },
+    {
+      "airport": "BTS",
+      "minutes_ago": 12,
+      "text": "Passport control almost empty."
+    }
+  ],
+  "community_answer": {
+    "answer": "Other passengers at KSC have posted about sharing a taxi: one passenger is going to the centre at 19:30 and asked who wants to share [1]. These are unverified reports from passengers, not airport information — agree on details in person.",
+    "status": "answered",
+    "lang": "en",
+    "coverage": "partial",
+    "coverage_note": "Only passenger reports are available for this — no official source.",
+    "sources": [
+      {
+        "id": "1",
+        "title": "Passenger reports at KSC (unverified, posted by other passengers)",
+        "url": "http://localhost/community?airport=KSC",
+        "last_updated": "2026-11-28",
+        "attribution": "Passenger reports (unverified)",
+        "confidence": "low",
+        "authority": "secondary",
+        "kind": "general"
+      }
+    ]
   }
 }
