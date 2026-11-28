@@ -1,0 +1,42 @@
+{
+  "cellar_439cd3a7-fd3c-4da7-8bf4-b0f60600c1d6.0004.02_DOC_1.pdf": {
+    "title": "Regulation (EC) No 261/2004 — air passenger rights (denied boarding, cancellation, long delay)",
+    "url": "https://eur-lex.europa.eu/eli/reg/2004/261/oj",
+    "last_updated": "2004-02-17",
+    "attribution": "EUR-Lex, © European Union",
+    "authority": "official",
+    "kind": "legal"
+  },
+  "eli_reg_2026_2202_oj_EN_TXT.pdf": {
+    "title": "Regulation (EU) 2026/2202 amending Regulation (EC) No 261/2004 (applies from 23 October 2027)",
+    "url": "https://eur-lex.europa.eu/eli/reg/2026/2202/oj",
+    "last_updated": "2026-10-02",
+    "attribution": "EUR-Lex, © European Union",
+    "authority": "official",
+    "kind": "legal"
+  },
+  "CELEX_32006R1107_EN_TXT.pdf": {
+    "title": "Regulation (EC) No 1107/2006 — rights of disabled persons and persons with reduced mobility when travelling by air",
+    "url": "https://eur-lex.europa.eu/eli/reg/2006/1107/oj",
+    "last_updated": "2006-07-26",
+    "attribution": "EUR-Lex, © European Union",
+    "authority": "official",
+    "kind": "legal"
+  },
+  "kosice_faq_opening_hours.txt": {
+    "title": "Košice Airport — FAQ: opening hours of the airport",
+    "url": "https://www.airportkosice.sk/en/node/31",
+    "last_updated": "",
+    "attribution": "Letisko Košice – Airport Košice, a.s. (airportkosice.sk)",
+    "authority": "official",
+    "kind": "operational"
+  },
+  "kosice_announcement_terminal_hours_2020.txt": {
+    "title": "Košice Airport — ANNOUNCEMENT: Terminal opening hours",
+    "url": "https://www.airportkosice.sk/en/passengers/news/announcement-terminal-opening-hours",
+    "last_updated": "2020-11-03",
+    "attribution": "Letisko Košice – Airport Košice, a.s. (airportkosice.sk)",
+    "authority": "official",
+    "kind": "operational"
+  }
+}
