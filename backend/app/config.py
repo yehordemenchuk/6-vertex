@@ -29,14 +29,12 @@ class Config:
     LANGCHAIN_TRACING_V2 = os.getenv("LANGCHAIN_TRACING_V2", "false")
 
     REST_ADDRESS = os.getenv("REST_ADDRESS", "http://localhost")
-    EMBEDDINGS_MODEL_NAME = os.getenv(
-        "EMBEDDINGS_MODEL_NAME", "bge-m3"
-    )
+    EMBEDDINGS_MODEL_NAME = os.getenv("EMBEDDINGS_MODEL_NAME", "bge-m3")
 
     TAVILY_API_KEY = os.getenv("TAVILY_API_KEY")
     # advanced = deeper search (2 Tavily credits per call instead of 1, a few seconds slower)
-    TAVILY_SEARCH_DEPTH = os.getenv("TAVILY_SEARCH_DEPTH", "advanced")
-    TAVILY_MAX_RESULTS = int(os.getenv("TAVILY_MAX_RESULTS", "10"))
+    TAVILY_SEARCH_DEPTH ="advanced"
+    TAVILY_MAX_RESULTS = int("10")
 
     UUID = os.getenv("UUID", "123")
 
