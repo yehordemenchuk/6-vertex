@@ -86,6 +86,9 @@ TIMELINE_FINALIZE = "Return the timeline facts now by calling the TimelineFacts 
 # Provider errors after which the request can simply be repeated: answered with 503
 PROVIDER_UNAVAILABLE = (openai.RateLimitError, openai.APIConnectionError, openai.InternalServerError)
 
+# Minimum confidence of the interface language in the question for it to be passed to the model as a hint
+HINT_PLAUSIBLE_MIN = 0.02
+
 # Marks correction messages: they are kept in the session for the model but hidden from the chat history
 INTERNAL = {"internal": True}
 
@@ -213,7 +216,13 @@ class Chain:
             return verify_response(result["structured_response"], question, result["messages"],
                                    lang, flight, question_lang)
 
-        response = answer(self.build_message(question, lang, flight, question_lang))
+        # The interface language is a hint only for questions it could be in. "Write a poem about autumn."
+        # with an sk interface: the language is uncertain, but clearly not Slovak, so the model is not told "sk"
+        # and answers in the language of the question itself.
+        hint = lang if lang and (question_lang or len(question.split()) < 3
+                                 or lang in plausible_languages(question, HINT_PLAUSIBLE_MIN)) else None
+
+        response = answer(self.build_message(question, hint, flight, question_lang))
 
         # 1. Scope: an answer with program code is out of the assistant's domain
         if contains_code(response.answer):
