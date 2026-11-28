@@ -9,7 +9,7 @@ LOG_DIR.mkdir(exist_ok=True)
 LOG_FILE = LOG_DIR / "crm.log"
 
 def setup_logger():
-    logger = logging.getLogger("crm")
+    logger = logging.getLogger("ai")
 
     logger.setLevel(logging.DEBUG)
 
