@@ -67,7 +67,8 @@ class Chain:
         parts = [current_time_line()]
 
         if lang:
-            parts.append(f"Answer in language: {lang}")
+            # Only a hint: the answer follows the language of the question (system prompt, section 1)
+            parts.append(f"Interface language: {lang}")
 
         if flight:
             parts.append(f"Flight details provided by the passenger: {json.dumps(flight, ensure_ascii=False)}")

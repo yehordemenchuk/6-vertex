@@ -28,6 +28,8 @@ htmlcov/
 *.sqlite3
 *.db-journal
 faiss_index/
+chat_memory.db-shm
+chat_memory.db-wal
 
 # Logs
 logs/

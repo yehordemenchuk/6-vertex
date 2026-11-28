@@ -158,8 +158,8 @@ def verify_response(response: AskResponse, question: str, messages: list,
         response.answer,
     )
 
-    # 3. Language: equal to the requested one
-    if lang:
+    # 3. Language: the answer follows the question's language; the requested lang is only a fallback
+    if not response.lang.strip() and lang:
         response.lang = lang
 
     # 4. Guard: flag known manipulation patterns even if the model did not
