@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { AIRPORT_RE, ask, USE_MOCK } from './api';
+import { AIRPORT_RE, ask, resetSession, USE_MOCK } from './api';
 import type { AskResponse } from './types';
 import { DEFAULT_LANG, LANGS, t, type Lang } from './i18n';
 import { EMPTY_FLIGHT, toPayload, type FlightForm, type FlightPayload } from './flight';
@@ -9,6 +9,8 @@ import { SuggestionChips } from './components/SuggestionChips';
 import { ReceiptLegend } from './components/ReceiptLegend';
 import { FlightPanel, flightSummary } from './components/FlightPanel';
 import { ObservationsPanel } from './components/ObservationsPanel';
+import { KioskIdleDialog } from './components/KioskIdleDialog';
+import { FRAME_PARAM, MobilePreview } from './components/MobilePreview';
 
 // Each turn remembers the language it was asked in and the flight details sent
 // with it: switching language later changes the UI chrome, never past answers.
@@ -41,6 +43,30 @@ function initialAirport(): string {
   }
   return 'KSC';
 }
+
+// Kiosk mode: shared airport terminal. Start with ?kiosk (or #kiosk) or the header button.
+// After KIOSK_IDLE_S without any touch/click/key/mouse movement, a dialog counts down
+// KIOSK_WARN_S seconds and then clears the screen for the next passenger (privacy).
+const KIOSK_IDLE_S = 120;
+const KIOSK_WARN_S = 15;
+function initialKiosk(): boolean {
+  try {
+    return new URLSearchParams(window.location.search).has('kiosk') || window.location.hash === '#kiosk';
+  } catch {
+    return false;
+  }
+}
+
+// Phone preview: ?mobile opens it; the app inside the preview iframe runs with ?frame=mobile
+// and hides the preview/kiosk controls (no nested previews).
+function urlParams(): URLSearchParams {
+  try {
+    return new URLSearchParams(window.location.search);
+  } catch {
+    return new URLSearchParams();
+  }
+}
+const IN_FRAME = urlParams().get(FRAME_PARAM) === 'mobile';
 
 const baseOf = (turn: Turn): TurnBase => ({
   id: turn.id,
@@ -77,6 +103,74 @@ export default function App() {
   useEffect(() => {
     if (flightPayload?.from && AIRPORT_RE.test(flightPayload.from)) setAirport(flightPayload.from);
   }, [flightPayload?.from]);
+
+  // ---------- Kiosk mode ----------
+  const [kiosk, setKiosk] = useState(() => !IN_FRAME && initialKiosk());
+  const [mobile, setMobile] = useState(() => !IN_FRAME && urlParams().has('mobile'));
+  const [idleLeft, setIdleLeft] = useState<number | null>(null);
+  const lastActive = useRef(Date.now());
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('kiosk', kiosk);
+  }, [kiosk]);
+
+  function enterKiosk() {
+    setKiosk(true);
+    // Full screen needs a user gesture (this click); browsers may refuse — kiosk works without it.
+    document.documentElement.requestFullscreen?.().catch(() => {});
+  }
+
+  function exitKiosk() {
+    setKiosk(false);
+    setIdleLeft(null);
+    if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+  }
+
+  // Clear everything the previous passenger entered, including the chat session on the server side.
+  function startOver() {
+    setTurns([]);
+    setDraft('');
+    setFlight(EMPTY_FLIGHT);
+    setTab('chat');
+    setLang(DEFAULT_LANG);
+    setIdleLeft(null);
+    resetSession();
+    lastActive.current = Date.now();
+    scrollRef.current?.scrollTo({ top: 0 });
+  }
+
+  // Latest values for the idle timer without re-arming it on every render.
+  const hasContent = turns.length > 0 || draft !== '' || flightPayload !== undefined || tab !== 'chat';
+  const idleState = useRef({ hasContent, busy, startOver });
+  idleState.current = { hasContent, busy, startOver };
+
+  useEffect(() => {
+    if (!kiosk) return;
+    const touch = () => {
+      lastActive.current = Date.now();
+      setIdleLeft(null);
+    };
+    const events = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'] as const;
+    events.forEach((e) => window.addEventListener(e, touch, { capture: true, passive: true }));
+    lastActive.current = Date.now();
+    const timer = setInterval(() => {
+      const { hasContent: dirty, busy: working, startOver: reset } = idleState.current;
+      // Nothing to clear, or an answer is still coming: never count down.
+      if (!dirty || working) {
+        lastActive.current = Date.now();
+        setIdleLeft(null);
+        return;
+      }
+      const idle = (Date.now() - lastActive.current) / 1000;
+      if (idle >= KIOSK_IDLE_S + KIOSK_WARN_S) reset();
+      else if (idle >= KIOSK_IDLE_S) setIdleLeft(Math.ceil(KIOSK_IDLE_S + KIOSK_WARN_S - idle));
+      else setIdleLeft(null);
+    }, 1000);
+    return () => {
+      clearInterval(timer);
+      events.forEach((e) => window.removeEventListener(e, touch, { capture: true }));
+    };
+  }, [kiosk]);
 
   // A passenger-board receipt in the chat opens the board for that airport.
   function openCommunity(code: string) {
@@ -157,6 +251,9 @@ export default function App() {
 
   const lastId = turns.length ? turns[turns.length - 1].id : -1;
 
+  // Phone preview replaces the page; the chat state here is kept for when it closes.
+  if (mobile) return <MobilePreview lang={lang} onExit={() => setMobile(false)} />;
+
   return (
     <div className="shell">
       <a className="skip-link" href="#question">
@@ -178,7 +275,31 @@ export default function App() {
               </p>
             )}
           </div>
-          <LanguageSwitcher lang={lang} onChange={setLang} />
+          <div className="header-actions">
+            {kiosk ? (
+              <>
+                <button type="button" className="hdr-btn hdr-btn-primary" onClick={startOver}>
+                  <span aria-hidden="true">↺ </span>
+                  {t(lang, 'kioskStartOver')}
+                </button>
+                <button type="button" className="hdr-btn" onClick={exitKiosk}>
+                  {t(lang, 'kioskExit')}
+                </button>
+              </>
+            ) : IN_FRAME ? null : (
+              <>
+                <button type="button" className="hdr-btn" onClick={() => setMobile(true)} title={t(lang, 'mobileOnHint')}>
+                  <span aria-hidden="true">📱 </span>
+                  {t(lang, 'mobileOn')}
+                </button>
+                <button type="button" className="hdr-btn" onClick={enterKiosk} title={t(lang, 'kioskOnHint')}>
+                  <span aria-hidden="true">⛶ </span>
+                  {t(lang, 'kioskOn')}
+                </button>
+              </>
+            )}
+            <LanguageSwitcher lang={lang} onChange={setLang} />
+          </div>
         </div>
       </header>
 
@@ -306,6 +427,16 @@ export default function App() {
           </div>
         </div>
       </footer>
+      {kiosk && idleLeft !== null && (
+        <KioskIdleDialog
+          lang={lang}
+          secondsLeft={idleLeft}
+          onContinue={() => {
+            lastActive.current = Date.now();
+            setIdleLeft(null);
+          }}
+        />
+      )}
     </div>
   );
 }

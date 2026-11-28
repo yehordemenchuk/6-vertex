@@ -451,3 +451,63 @@ button:disabled { background: var(--card); border-color: var(--border); color: v
   text-decoration-thickness: 2px; text-underline-offset: 3px;
 }
 .source-link-btn:hover:not(:disabled) { background: none; color: var(--accent); border: 0; }
+
+/* ---------- Header actions (kiosk toggle / start over) ---------- */
+.header-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+.hdr-btn {
+  padding: 3px 10px; font-size: 0.85rem; line-height: 1.2;
+  background: transparent; color: var(--bar-text); border: 2px solid rgba(255, 255, 255, 0.55);
+}
+.hdr-btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.12); border-color: var(--bar-text); }
+.hdr-btn-primary { background: var(--accent); border-color: var(--accent); }
+.hdr-btn-primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+@media (max-width: 560px) { .header-actions .hdr-btn:not(.hdr-btn-primary) { display: none; } }
+
+/* ---------- Kiosk mode: everything scales from the root size; touch-sized targets ---------- */
+:root.kiosk { font-size: 20px; }
+.kiosk .app-header-inner, .kiosk .chat, .kiosk .composer-inner, .kiosk .tabs-inner { max-width: 1100px; }
+.kiosk button, .kiosk .chip, .kiosk .lang-btn, .kiosk .tab { min-height: 2.75rem; }
+.kiosk .hdr-btn { font-size: 0.9rem; padding: 6px 14px; }
+/* demo questions become a grid of large tiles — usable without a keyboard */
+.kiosk .chips { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 8px; }
+.kiosk .chip { border-radius: var(--r); font-size: 1rem; padding: 10px 14px; white-space: normal; text-align: left; }
+.kiosk .composer-form input { padding: 12px 14px; }
+.kiosk .cite { padding: 2px 6px; } /* easier to tap */
+.kiosk .tagline { display: none; }
+/* no accidental text selection / long-press menus on a public touch screen */
+.kiosk .shell { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.kiosk input, .kiosk textarea, .kiosk .answer-text, .kiosk .obs-text { -webkit-user-select: text; user-select: text; }
+
+/* ---------- Idle warning (kiosk) ---------- */
+.kiosk-overlay {
+  position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px;
+  background: rgba(15, 23, 32, 0.55);
+}
+.kiosk-dialog {
+  max-width: 28rem; width: 100%; display: grid; gap: 12px; text-align: center;
+  background: var(--surface); color: var(--text); border: 3px solid var(--border-strong); border-radius: var(--r);
+  padding: 24px; box-shadow: 0 12px 40px rgba(15, 23, 32, 0.35);
+}
+.kiosk-dialog h2 { margin: 0; font-size: 1.4rem; }
+.kiosk-dialog p { margin: 0; font-size: 1.05rem; }
+.kiosk-dialog button { justify-self: center; min-width: 10rem; font-size: 1.1rem; padding: 12px 24px; }
+
+/* ---------- Phone preview (a real 390 px viewport in an iframe) ---------- */
+.mobile-stage {
+  height: 100dvh; display: flex; flex-direction: column; align-items: center; gap: 12px;
+  padding: 12px 16px; background: var(--bar); overflow: auto;
+}
+.mobile-bar {
+  width: 100%; max-width: 860px; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  color: var(--bar-text);
+}
+.mobile-label { font-family: var(--font-mono); font-size: 0.9rem; }
+.mobile-phone {
+  flex: none; padding: 14px 10px; border-radius: 36px; background: #05080c;
+  box-shadow: 0 0 0 2px #2b3442, 0 18px 50px rgba(0, 0, 0, 0.45);
+}
+.mobile-phone iframe {
+  display: block; border: 0; border-radius: 24px; background: var(--bg);
+  /* keep the real 390 px width; shrink the height to fit short screens (it scrolls inside) */
+  width: 390px; height: min(844px, calc(100dvh - 110px)); max-width: calc(100vw - 52px);
+}
