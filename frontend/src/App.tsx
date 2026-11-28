@@ -128,19 +128,20 @@ export default function App() {
         {t(lang, 'inputLabel')}
       </a>
 
-      {/* Mock data is flagged here, outside the content — never inside answers or receipts. */}
-      {USE_MOCK && (
-        <p className="mock-banner" role="note">
-          <span aria-hidden="true">◇ </span>
-          {t(lang, 'mockBanner')}
-        </p>
-      )}
-
+      {/* One compact row: name · tagline · demo flag · language switch. */}
       <header className="app-header">
         <div className="app-header-inner">
           <div className="brand">
             <h1>{t(lang, 'appTitle')}</h1>
             <p className="tagline">{t(lang, 'tagline')}</p>
+            {/* Mock data is flagged here, outside the content — never inside answers or receipts. */}
+            {USE_MOCK && (
+              <p className="mock-badge" role="note" title={t(lang, 'mockBanner')}>
+                <span aria-hidden="true">◇ </span>
+                <span className="sr-only">{t(lang, 'mockBanner')}</span>
+                <span aria-hidden="true">{t(lang, 'mockBadge')}</span>
+              </p>
+            )}
           </div>
           <LanguageSwitcher lang={lang} onChange={setLang} />
         </div>

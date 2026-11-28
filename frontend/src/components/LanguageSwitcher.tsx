@@ -1,8 +1,8 @@
 import { LANGS, LANG_NAMES, t, type Lang } from '../i18n';
 
 // Always visible in the header — the jury must SEE the language switch.
-// Each button shows the short code plus the language's own name, so it reads
-// correctly whichever language the UI is currently in.
+// Compact: the short code is shown; the language's own name is the accessible
+// name and the tooltip, so it reads correctly whatever the current UI language.
 export function LanguageSwitcher({ lang, onChange }: { lang: Lang; onChange: (l: Lang) => void }) {
   return (
     <div className="lang-switch" role="group" aria-label={t(lang, 'languageLabel')}>
@@ -11,14 +11,13 @@ export function LanguageSwitcher({ lang, onChange }: { lang: Lang; onChange: (l:
           key={code}
           type="button"
           lang={code}
+          title={LANG_NAMES[code]}
           aria-pressed={code === lang}
           className={code === lang ? 'lang-btn is-active' : 'lang-btn'}
           onClick={() => onChange(code)}
         >
-          <span className="lang-code" aria-hidden="true">
-            {code.toUpperCase()}
-          </span>
-          <span className="lang-name">{LANG_NAMES[code]}</span>
+          <span aria-hidden="true">{code.toUpperCase()}</span>
+          <span className="sr-only">{LANG_NAMES[code]}</span>
         </button>
       ))}
     </div>
