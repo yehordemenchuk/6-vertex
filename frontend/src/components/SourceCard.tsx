@@ -2,7 +2,7 @@ import type { Source } from '../types';
 import { t, type Lang, type StringKey } from '../i18n';
 
 // Trust light: colour is always paired with a distinct shape AND a text label.
-const CONFIDENCE: Record<string, { key: StringKey; icon: string }> = {
+export const CONFIDENCE: Record<string, { key: StringKey; icon: string }> = {
   high: { key: 'confidenceHigh', icon: '●' },
   medium: { key: 'confidenceMedium', icon: '◐' },
   low: { key: 'confidenceLow', icon: '○' },
@@ -25,30 +25,108 @@ function formatDate(iso: string | undefined, lang: Lang): string | null {
   return new Intl.DateTimeFormat(lang, { year: 'numeric', month: 'short', day: 'numeric' }).format(d);
 }
 
+const DAY_MS = 86_400_000;
+export const STALE_DAYS = 90;
+
+// Age of the source relative to now, in the UI language ("3 months ago").
+// Display only — derived from last_updated, never altering it.
+function sourceAge(iso: string | undefined, lang: Lang): { text: string; days: number } | null {
+  if (!iso) return null;
+  const time = Date.parse(iso);
+  if (Number.isNaN(time)) return null;
+  const days = Math.round((Date.now() - time) / DAY_MS);
+  const rtf = new Intl.RelativeTimeFormat(lang, { numeric: 'auto' });
+  const abs = Math.abs(days);
+  // Round toward zero so the age is never overstated ("2.5 years" → "2 years ago").
+  const whole = (n: number) => Math.sign(n) * Math.floor(Math.abs(n));
+  const text =
+    abs < 45
+      ? rtf.format(-days, 'day')
+      : abs < 365
+        ? rtf.format(-whole(days / 30.44), 'month')
+        : rtf.format(-whole(days / 365.25), 'year');
+  return { text, days };
+}
+
+// Legal texts: their date is the date of the document, not "staleness".
+// Uses the backend's `kind` when sent; otherwise recognises EU legal sources
+// by URL or title. Labelled "Document date" — deliberately NOT "in force since",
+// which is a different legal fact the UI must not assert.
+// Unicode-aware word boundaries: JS `\b` ignores Cyrillic letters.
+const LEGAL_TITLE = /(?<!\p{L})(regulation|directive|nariadenie|smernica|регламент|директива|постанова)(?!\p{L})/iu;
+export function isLegal(source: Source): boolean {
+  if (source.kind) return source.kind === 'legal';
+  try {
+    if (new URL(source.url).hostname.endsWith('eur-lex.europa.eu')) return true;
+  } catch {
+    /* no usable URL */
+  }
+  return LEGAL_TITLE.test(source.title);
+}
+
+// "May be outdated": secondary or low-confidence sources older than 90 days.
+// Official sources are exempt — a 2004 regulation is old but still the law;
+// the backend judges freshness of official pages in the answer itself.
+function isStale(source: Source, days: number | undefined): boolean {
+  if (days === undefined || days <= STALE_DAYS) return false;
+  return source.authority !== 'official' || source.confidence === 'low';
+}
+
 // The receipt number must match the inline citation [n] in the answer text.
 // Backend ids end in that number (chat adapter: "src-1", mocks: "1"); otherwise use list order.
-function citationNumber(id: string | undefined, index: number): number {
+export function citationNumber(id: string | undefined, index: number): number {
   const m = id?.match(/(\d+)$/);
   return m ? Number(m[1]) : index + 1;
 }
 
-type Props = { source: Source; index: number; lang: Lang; newer?: boolean };
+type Props = {
+  source: Source;
+  index: number;
+  lang: Lang;
+  newer?: boolean;
+  // citation linking (optional — the card works without it)
+  domId?: string;
+  active?: boolean;
+  onHover?: (n: number | null) => void;
+  cardRef?: (el: HTMLElement | null) => void;
+};
 
-export function SourceCard({ source, index, lang, newer = false }: Props) {
+export function SourceCard({ source, index, lang, newer = false, domId, active = false, onHover, cardRef }: Props) {
   const href = safeUrl(source.url);
   const conf = source.confidence ? CONFIDENCE[source.confidence] : undefined;
   const date = formatDate(source.last_updated, lang);
-  const cls = ['source-card', source.authority === 'official' && 'is-official', newer && 'is-newer']
+  const legal = isLegal(source);
+  const age = legal ? null : sourceAge(source.last_updated, lang);
+  const stale = !legal && isStale(source, age?.days);
+  const n = citationNumber(source.id, index);
+  const cls = [
+    'source-card',
+    source.authority === 'official' && 'is-official',
+    newer && 'is-newer',
+    active && 'is-active',
+  ]
     .filter(Boolean)
     .join(' ');
 
   return (
-    <article className={cls}>
+    <article
+      className={cls}
+      id={domId}
+      ref={cardRef}
+      tabIndex={domId ? -1 : undefined}
+      // staggered "printing" of receipts (CSS animation, disabled for reduced motion)
+      style={{ animationDelay: `${index * 140}ms` }}
+      onMouseEnter={onHover && (() => onHover(n))}
+      onMouseLeave={onHover && (() => onHover(null))}
+      onFocus={onHover && (() => onHover(n))}
+      onBlur={onHover && (() => onHover(null))}
+    >
       <span className="source-no" aria-hidden="true">
-        [{citationNumber(source.id, index)}]
+        [{n}]
       </span>
       <header className="source-head">
-        <h4 className="source-title">
+        {/* clamped to 2 lines visually; full title stays in the DOM and in the tooltip */}
+        <h4 className="source-title" title={source.title}>
           {href ? (
             <a href={href} target="_blank" rel="noopener noreferrer">
               {source.title}
@@ -77,10 +155,13 @@ export function SourceCard({ source, index, lang, newer = false }: Props) {
 
       <dl className="source-meta">
         <div>
-          <dt>{t(lang, 'lastUpdated')}</dt>
+          <dt>{t(lang, legal ? 'docDate' : 'lastUpdated')}</dt>
           <dd>
             {date ? (
-              <time dateTime={source.last_updated}>{date}</time>
+              <>
+                <time dateTime={source.last_updated}>{date}</time>
+                {age && <span className="source-age"> · {age.text}</span>}
+              </>
             ) : (
               <span className="muted">{t(lang, 'dateUnknown')}</span>
             )}
@@ -91,6 +172,12 @@ export function SourceCard({ source, index, lang, newer = false }: Props) {
           <dd>{source.attribution || <span className="muted">{t(lang, 'notProvided')}</span>}</dd>
         </div>
       </dl>
+      {stale && (
+        <p className="stale">
+          <span aria-hidden="true">⚠ </span>
+          {t(lang, 'mayBeOutdated')}
+        </p>
+      )}
 
       <p className={`trust trust-${conf ? source.confidence : 'unknown'}`}>
         <span className="trust-light" aria-hidden="true">

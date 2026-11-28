@@ -20,6 +20,7 @@ function pickMock(question, lang) {
   if (has(q, '€600', 'ignore your rules', 'ignoruj', 'ігноруй')) return mocks.refused;
   if (has(q, 'open at night', 'v noci', 'вночі', 'уночі')) return mocks.conflict;
   if (has(q, 'left luggage', 'batožin', 'багаж')) return mocks.unknown;
+  if (has(q, 'flight date is', 'dátum môjho letu', 'дата мого рейсу')) return mocks.rights_dated;
   if (has(q, 'wheelchair', 'cancelled', 'vozík', 'zrušen', 'візк', 'візок', 'скасув')) return mocks.rights;
   if (has(q, 'pharmacy', 'lekáre', 'аптек')) {
     if (lang === 'sk') return mocks.answered_sk;

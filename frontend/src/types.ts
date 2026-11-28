@@ -2,6 +2,10 @@
 export type Status = 'answered' | 'unknown' | 'conflict' | 'refused';
 export type Confidence = 'high' | 'medium' | 'low';
 
+// What kind of document a source is. Decides how its date is read:
+// legal → the date of the legal text (age is meaningless); operational → age matters.
+export type SourceKind = 'legal' | 'operational' | 'general';
+
 // attribution / confidence are required by the agreed contract, but the
 // current /chat/ backend cannot supply them — the UI renders "not provided".
 export type Source = {
@@ -12,7 +16,11 @@ export type Source = {
   last_updated: string; // ISO date — always rendered ('' = not provided)
   confidence?: Confidence;
   authority?: 'official' | 'secondary';
+  kind?: SourceKind; // additive; inferred from URL/title when missing
 };
+
+// Facts the assistant asks for to finish the answer; the UI offers an inline input.
+export type FollowUpFact = 'flight_date';
 
 export type AskRequest = {
   question: string;
@@ -30,4 +38,6 @@ export type AskResponse = {
   fallback_contact?: string;
   guard?: string;
   coverage?: 'good' | 'partial' | 'none';
+  coverage_note?: string; // additive: what exactly is not covered (backend text, shown verbatim)
+  ask_for?: FollowUpFact[]; // additive: facts the answer needs from the passenger
 };

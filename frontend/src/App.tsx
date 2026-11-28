@@ -1,14 +1,17 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ask } from './api';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { ask, USE_MOCK } from './api';
 import type { AskResponse } from './types';
 import { DEFAULT_LANG, LANGS, t, type Lang } from './i18n';
+import { EMPTY_FLIGHT, toPayload, type FlightForm, type FlightPayload } from './flight';
 import { AnswerBubble } from './components/AnswerBubble';
 import { LanguageSwitcher } from './components/LanguageSwitcher';
 import { SuggestionChips } from './components/SuggestionChips';
+import { ReceiptLegend } from './components/ReceiptLegend';
+import { FlightPanel, flightSummary } from './components/FlightPanel';
 
-// Each turn remembers the language it was asked in: switching language later
-// changes the UI chrome, never the answers already given.
-type TurnBase = { id: number; question: string; lang: Lang };
+// Each turn remembers the language it was asked in and the flight details sent
+// with it: switching language later changes the UI chrome, never past answers.
+type TurnBase = { id: number; question: string; lang: Lang; flight?: FlightPayload };
 type Turn =
   | (TurnBase & { state: 'loading' })
   | (TurnBase & { state: 'done'; response: AskResponse })
@@ -25,12 +28,25 @@ function initialLang(): Lang {
   return DEFAULT_LANG;
 }
 
+const baseOf = (turn: Turn): TurnBase => ({
+  id: turn.id,
+  question: turn.question,
+  lang: turn.lang,
+  flight: turn.flight,
+});
+
+const smooth = (): ScrollBehavior =>
+  window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+
 export default function App() {
   const [lang, setLang] = useState<Lang>(initialLang);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [draft, setDraft] = useState('');
+  const [flight, setFlight] = useState<FlightForm>(EMPTY_FLIGHT);
+  const flightPayload = useMemo(() => toPayload(flight), [flight]);
   const nextId = useRef(1);
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const turnEls = useRef(new Map<number, HTMLLIElement>());
   const busy = turns.some((x) => x.state === 'loading');
 
   useEffect(() => {
@@ -43,13 +59,28 @@ export default function App() {
     }
   }, [lang]);
 
+  // New question → show it (and the loading state) at the bottom.
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [turns]);
+    const sc = scrollRef.current;
+    if (sc) sc.scrollTo({ top: sc.scrollHeight, behavior: smooth() });
+  }, [turns.length]);
+
+  // Answer + receipts finished rendering → bring them into view. If the whole
+  // turn fits, show it all; otherwise start at the answer so receipts are next.
+  function reveal(id: number) {
+    const li = turnEls.current.get(id);
+    const sc = scrollRef.current;
+    if (!li || !sc) return;
+    const target = li.offsetHeight <= sc.clientHeight ? li : (li.querySelector('.msg-bot') as HTMLElement | null);
+    if (!target) return;
+    // Scroll only the chat pane — scrollIntoView would also move the window.
+    const top = target.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop - 12;
+    sc.scrollTo({ top, behavior: smooth() });
+  }
 
   async function run(base: TurnBase) {
     try {
-      const response = await ask({ question: base.question, lang: base.lang });
+      const response = await ask({ question: base.question, lang: base.lang, flight: base.flight });
       setTurns((ts) => ts.map((x) => (x.id === base.id ? { ...base, state: 'done', response } : x)));
     } catch (err) {
       // A failed fetch is NOT "I don't know" — keep it visibly distinct.
@@ -58,13 +89,24 @@ export default function App() {
     }
   }
 
-  function send(text: string) {
+  function send(text: string, flightOverride?: FlightPayload) {
     const question = text.trim();
     if (!question || busy) return;
-    const base: TurnBase = { id: nextId.current++, question, lang };
+    const base: TurnBase = { id: nextId.current++, question, lang, flight: flightOverride ?? flightPayload };
     setTurns((ts) => [...ts, { ...base, state: 'loading' }]);
     setDraft('');
     void run(base);
+  }
+
+  // Inline answer to "what was your flight date?": store it in My flight and reply.
+  function answerFlightDate(isoDate: string) {
+    const next = { ...flight, date: isoDate };
+    setFlight(next);
+    const d = new Date(`${isoDate}T00:00:00`);
+    const shown = Number.isNaN(d.getTime())
+      ? isoDate
+      : new Intl.DateTimeFormat(lang, { year: 'numeric', month: 'long', day: 'numeric' }).format(d);
+    send(t(lang, 'followUpDateMsg').replace('{date}', shown), toPayload(next));
   }
 
   function submit(e: FormEvent) {
@@ -73,16 +115,26 @@ export default function App() {
   }
 
   function retry(turn: Turn) {
-    const base: TurnBase = { id: turn.id, question: turn.question, lang: turn.lang };
+    const base = baseOf(turn);
     setTurns((ts) => ts.map((x) => (x.id === turn.id ? { ...base, state: 'loading' } : x)));
     void run(base);
   }
 
+  const lastId = turns.length ? turns[turns.length - 1].id : -1;
+
   return (
-    <>
+    <div className="shell">
       <a className="skip-link" href="#question">
         {t(lang, 'inputLabel')}
       </a>
+
+      {/* Mock data is flagged here, outside the content — never inside answers or receipts. */}
+      {USE_MOCK && (
+        <p className="mock-banner" role="note">
+          <span aria-hidden="true">◇ </span>
+          {t(lang, 'mockBanner')}
+        </p>
+      )}
 
       <header className="app-header">
         <div className="app-header-inner">
@@ -94,74 +146,104 @@ export default function App() {
         </div>
       </header>
 
-    <div className="app">
-      <main className="chat">
-        <h2 className="sr-only">{t(lang, 'conversation')}</h2>
-        {turns.length === 0 && <p className="empty">{t(lang, 'empty')}</p>}
+      <div className="chat-scroll" ref={scrollRef}>
+        <main className="chat">
+          <h2 className="sr-only">{t(lang, 'conversation')}</h2>
+          {turns.length === 0 && (
+            <div className="intro">
+              <p className="empty">{t(lang, 'empty')}</p>
+              <ReceiptLegend lang={lang} />
+            </div>
+          )}
 
-        {/* aria-live on the answer region so screen readers hear new answers */}
-        <ol className="turns" aria-live="polite" aria-relevant="additions text">
-          {turns.map((turn) => (
-            <li key={turn.id} className="turn">
-              <div className="msg msg-user">
-                <span className="sr-only">{t(lang, 'you')}: </span>
-                <span lang={turn.lang}>{turn.question}</span>
-              </div>
-
-              <div className="msg msg-bot" aria-busy={turn.state === 'loading'}>
-                <span className="sr-only">{t(lang, 'assistant')}: </span>
-                {turn.state === 'loading' && (
-                  <div className="thinking">
-                    <span className="dots" aria-hidden="true">
-                      <span />
-                      <span />
-                      <span />
+          {/* aria-live on the answer region so screen readers hear new answers */}
+          <ol className="turns" aria-live="polite" aria-relevant="additions text">
+            {turns.map((turn) => (
+              <li
+                key={turn.id}
+                className="turn"
+                ref={(el) => {
+                  if (el) turnEls.current.set(turn.id, el);
+                  else turnEls.current.delete(turn.id);
+                }}
+              >
+                <div className="msg msg-user">
+                  <span className="sr-only">{t(lang, 'you')}: </span>
+                  <span lang={turn.lang}>{turn.question}</span>
+                  {turn.flight && (
+                    <span className="msg-flight">
+                      <span aria-hidden="true">✈ </span>
+                      <span className="sr-only">{t(lang, 'flightWith')}: </span>
+                      {flightSummary(turn.flight, lang)}
                     </span>
-                    <span>{t(lang, 'thinking')}</span>
-                  </div>
-                )}
-                {turn.state === 'done' && <AnswerBubble response={turn.response} lang={lang} askedLang={turn.lang} />}
-                {turn.state === 'error' && (
-                  <div className="net-error" role="alert">
-                    <p>
-                      <span aria-hidden="true">⚡ </span>
-                      {t(lang, 'networkError')}
-                    </p>
-                    <button type="button" onClick={() => retry(turn)}>
-                      {t(lang, 'retry')}
-                    </button>
-                  </div>
-                )}
-              </div>
-            </li>
-          ))}
-        </ol>
-        <div ref={bottomRef} />
-      </main>
+                  )}
+                </div>
+
+                <div className="msg msg-bot" aria-busy={turn.state === 'loading'}>
+                  <span className="sr-only">{t(lang, 'assistant')}: </span>
+                  {turn.state === 'loading' && (
+                    <div className="thinking">
+                      <span className="dots" aria-hidden="true">
+                        <span />
+                        <span />
+                        <span />
+                      </span>
+                      <span>{t(lang, 'thinking')}</span>
+                    </div>
+                  )}
+                  {turn.state === 'done' && (
+                    <AnswerBubble
+                      response={turn.response}
+                      lang={lang}
+                      askedLang={turn.lang}
+                      onComplete={() => reveal(turn.id)}
+                      onFlightDate={turn.id === lastId && !busy ? answerFlightDate : undefined}
+                    />
+                  )}
+                  {turn.state === 'error' && (
+                    <div className="net-error" role="alert">
+                      <p>
+                        <span aria-hidden="true">⚡ </span>
+                        {t(lang, 'networkError')}
+                      </p>
+                      <button type="button" onClick={() => retry(turn)}>
+                        {t(lang, 'retry')}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ol>
+        </main>
+      </div>
 
       <footer className="composer">
         <div className="composer-inner">
-        <SuggestionChips lang={lang} disabled={busy} onPick={send} />
-        <form onSubmit={submit} className="composer-form">
-          <label htmlFor="question" className="sr-only">
-            {t(lang, 'inputLabel')}
-          </label>
-          <input
-            id="question"
-            type="text"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            placeholder={t(lang, 'inputPlaceholder')}
-            autoComplete="off"
-            maxLength={1000}
-          />
-          <button type="submit" disabled={busy || !draft.trim()}>
-            {t(lang, 'send')}
-          </button>
-        </form>
+          <SuggestionChips lang={lang} disabled={busy} onPick={(q) => send(q)} />
+          {/* Flight panel sits beside (not inside) the form, so Enter in its fields never sends a question. */}
+          <div className="composer-row">
+          <FlightPanel lang={lang} value={flight} payload={flightPayload} onChange={setFlight} />
+          <form onSubmit={submit} className="composer-form">
+            <label htmlFor="question" className="sr-only">
+              {t(lang, 'inputLabel')}
+            </label>
+            <input
+              id="question"
+              type="text"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              placeholder={t(lang, 'inputPlaceholder')}
+              autoComplete="off"
+              maxLength={1000}
+            />
+            <button type="submit" disabled={busy || !draft.trim()}>
+              {t(lang, 'send')}
+            </button>
+          </form>
+          </div>
         </div>
       </footer>
     </div>
-    </>
   );
 }

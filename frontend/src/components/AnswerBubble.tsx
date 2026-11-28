@@ -1,8 +1,9 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import type { AskResponse, Source } from '../types';
 import { t, type Lang } from '../i18n';
-import { SourceCard } from './SourceCard';
+import { SourceCard, citationNumber } from './SourceCard';
 import { TypedText } from './TypedText';
+import { ConflictTimeline } from './ConflictTimeline';
 
 // Which sources carry the most recent last_updated (only when dates differ).
 function newerIds(sources: Source[]): Set<string> {
@@ -16,20 +17,129 @@ function newerIds(sources: Source[]): Set<string> {
   return new Set(dated.filter((x) => x.time === max).map((x) => x.id));
 }
 
-// `lang` = current UI language (labels); `askedLang` = language the question was asked in.
-type Props = { response: AskResponse; lang: Lang; askedLang: Lang };
+const CITE_RE = /(\[\d+\])/g;
 
-export function AnswerBubble({ response, lang, askedLang }: Props) {
+// `lang` = current UI language (labels); `askedLang` = language the question was asked in.
+type Props = {
+  response: AskResponse;
+  lang: Lang;
+  askedLang: Lang;
+  // called once the answer AND its receipts are on screen (parent scrolls them into view)
+  onComplete?: () => void;
+  // offered only on the latest answer: passenger supplies a fact the answer asked for
+  onFlightDate?: (isoDate: string) => void;
+};
+
+export function AnswerBubble({ response, lang, askedLang, onComplete, onFlightDate }: Props) {
   const [typed, setTyped] = useState(false);
   const onDone = useCallback(() => setTyped(true), []);
+  const [active, setActive] = useState<number | null>(null);
+  // the one [n] element under the pointer/focus; lines are drawn only from it
+  const [lineFrom, setLineFrom] = useState<HTMLElement | null>(null);
+  const [lines, setLines] = useState<string[]>([]);
+  const [followDate, setFollowDate] = useState('');
+
+  useEffect(() => {
+    if (typed) onComplete?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [typed]);
+
+  const uid = useId().replace(/:/g, '');
+  const boxRef = useRef<HTMLDivElement>(null);
+  const cards = useRef(new Map<number, HTMLElement>());
 
   const sources = Array.isArray(response.sources) ? response.sources : [];
   const status = response.status ?? 'answered';
   const guarded = status === 'refused' || Boolean(response.guard);
   const newer = status === 'conflict' ? newerIds(sources) : new Set<string>();
+  const byNumber = new Map(sources.map((s, i) => [citationNumber(s.id, i), s]));
+  const cardId = (n: number) => `${uid}-src-${n}`;
+
+  // One connector: from the [n] under the pointer to receipt n. Hovering a
+  // receipt only highlights its citations — no lines, so it never becomes a web.
+  const measure = useCallback(() => {
+    const box = boxRef.current;
+    const card = active != null ? cards.current.get(active) : undefined;
+    if (!box || !card || !lineFrom) {
+      setLines([]);
+      return;
+    }
+    const b = box.getBoundingClientRect();
+    const c = card.getBoundingClientRect();
+    const r = lineFrom.getBoundingClientRect();
+    const x1 = r.left - b.left + r.width / 2;
+    const y1 = r.bottom - b.top + 1;
+    const x2 = c.left - b.left + 22;
+    const y2 = c.top - b.top - 3;
+    const dy = Math.max(24, (y2 - y1) / 2);
+    setLines([`M ${x1} ${y1} C ${x1} ${y1 + dy}, ${x2} ${y2 - dy}, ${x2} ${y2}`]);
+  }, [active, lineFrom]);
+
+  useLayoutEffect(measure, [measure, typed]);
+  useEffect(() => {
+    if (active == null) return;
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [active, measure]);
+
+  const fromCite = (n: number) => (e: { currentTarget: HTMLElement }) => {
+    setActive(n);
+    setLineFrom(e.currentTarget);
+  };
+  const clearCite = () => {
+    setActive(null);
+    setLineFrom(null);
+  };
+  const fromCard = (n: number | null) => {
+    setActive(n);
+    setLineFrom(null);
+  };
+
+  function jumpTo(e: MouseEvent, n: number) {
+    const card = cards.current.get(n);
+    if (!card) return;
+    e.preventDefault();
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    // Bring the receipt into view inside the chat pane only (never scroll the window).
+    const pane = card.closest('.chat-scroll');
+    if (pane) {
+      const c = card.getBoundingClientRect();
+      const p = pane.getBoundingClientRect();
+      const delta = c.bottom > p.bottom ? c.bottom - p.bottom + 12 : c.top < p.top ? c.top - p.top - 12 : 0;
+      if (delta) pane.scrollBy({ top: delta, behavior: reduce ? 'auto' : 'smooth' });
+    }
+    card.focus({ preventScroll: true });
+  }
+
+  // The answer text with each [n] turned into a link to its receipt.
+  // Only wraps existing tokens — the text itself is unchanged.
+  function linkedAnswer(text: string): ReactNode[] {
+    return text.split(CITE_RE).map((part, i) => {
+      const m = part.match(/^\[(\d+)\]$/);
+      const n = m ? Number(m[1]) : NaN;
+      const source = byNumber.get(n);
+      if (!m || !source) return part;
+      return (
+        <a
+          key={i}
+          className={active === n ? 'cite is-active' : 'cite'}
+          href={`#${cardId(n)}`}
+          data-cite={n}
+          aria-label={`${t(lang, 'sourceN')} ${n}: ${source.title}`}
+          onMouseEnter={fromCite(n)}
+          onMouseLeave={clearCite}
+          onFocus={fromCite(n)}
+          onBlur={clearCite}
+          onClick={(e) => jumpTo(e, n)}
+        >
+          {part}
+        </a>
+      );
+    });
+  }
 
   return (
-    <div className={`answer status-${status}`}>
+    <div className={`answer status-${status}`} ref={boxRef}>
       {/* Status banners: state, not error. Icon + text, never colour alone. */}
       {guarded && (
         <div className="banner banner-guard">
@@ -58,17 +168,42 @@ export function AnswerBubble({ response, lang, askedLang }: Props) {
           <p className="banner-hint">{t(lang, 'unknownHint')}</p>
         </div>
       )}
+      {/* Coverage: the backend's own specific note when sent (verbatim), else a neutral generic line. */}
       {response.coverage === 'partial' && status !== 'unknown' && (
         <p className="coverage-note">
           <span aria-hidden="true">◔ </span>
-          {t(lang, 'coveragePartial')}
+          {response.coverage_note ? (
+            <span lang={response.lang ?? askedLang}>{response.coverage_note}</span>
+          ) : (
+            t(lang, 'coveragePartial')
+          )}
         </p>
       )}
 
       {/* `answer` is rendered verbatim — never translated or reworded client-side. */}
       <p className="answer-text" lang={response.lang ?? askedLang}>
-        <TypedText text={response.answer} onDone={onDone} />
+        {typed ? linkedAnswer(response.answer) : <TypedText text={response.answer} onDone={onDone} />}
       </p>
+
+      {/* The answer asked for the flight date → answer it inline, no typing needed. */}
+      {typed && onFlightDate && response.ask_for?.includes('flight_date') && (
+        <form
+          className="follow-up"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (followDate) onFlightDate(followDate);
+          }}
+        >
+          <label htmlFor={`${uid}-date`}>
+            <span aria-hidden="true">✈ </span>
+            {t(lang, 'followUpDate')}
+          </label>
+          <input id={`${uid}-date`} type="date" value={followDate} onChange={(e) => setFollowDate(e.target.value)} />
+          <button type="submit" disabled={!followDate}>
+            {t(lang, 'followUpSend')}
+          </button>
+        </form>
+      )}
 
       {/* Sources (and the contact) arrive together with the final answer. */}
       {typed && (
@@ -86,6 +221,9 @@ export function AnswerBubble({ response, lang, askedLang }: Props) {
             <h3 className="sources-heading">
               {t(lang, 'sources')} ({sources.length})
             </h3>
+            {status === 'conflict' && (
+              <ConflictTimeline sources={sources} newer={newer} lang={lang} active={active} onHover={fromCard} />
+            )}
             {sources.length === 0 ? (
               status === 'unknown' ? (
                 <p className="no-sources-unknown">{t(lang, 'noSourcesUnknown')}</p>
@@ -97,13 +235,38 @@ export function AnswerBubble({ response, lang, askedLang }: Props) {
               )
             ) : (
               <div className={status === 'conflict' ? 'source-list source-list-conflict' : 'source-list'}>
-                {sources.map((s, i) => (
-                  <SourceCard key={s.id ?? i} source={s} index={i} lang={lang} newer={newer.has(s.id)} />
-                ))}
+                {sources.map((s, i) => {
+                  const n = citationNumber(s.id, i);
+                  return (
+                    <SourceCard
+                      key={s.id ?? i}
+                      source={s}
+                      index={i}
+                      lang={lang}
+                      newer={newer.has(s.id)}
+                      domId={cardId(n)}
+                      active={active === n}
+                      onHover={fromCard}
+                      cardRef={(el) => {
+                        if (el) cards.current.set(n, el);
+                        else cards.current.delete(n);
+                      }}
+                    />
+                  );
+                })}
               </div>
             )}
           </section>
         </>
+      )}
+
+      {/* Connector lines between [n] and its receipt — decorative, the link itself is the accessible path. */}
+      {lines.length > 0 && (
+        <svg className="cite-lines" aria-hidden="true">
+          {lines.map((d, i) => (
+            <path key={i} d={d} />
+          ))}
+        </svg>
       )}
     </div>
   );

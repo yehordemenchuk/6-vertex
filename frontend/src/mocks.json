@@ -1,13 +1,13 @@
 {
   "answered": {
-    "answer": "[MOCK] There is a pharmacy in the departures hall, airside after security, next to gate A2 [1]. It is open daily 06:00–20:00 [1][2].",
+    "answer": "There is a pharmacy in the departures hall, airside after security, next to gate A2 [1]. It is open daily 06:00–20:00 [1][2].",
     "status": "answered",
     "lang": "en",
     "coverage": "good",
     "sources": [
       {
         "id": "1",
-        "title": "[MOCK] Airport services — Shops & pharmacy",
+        "title": "Airport services — Shops & pharmacy",
         "url": "https://example.com/airport/services/pharmacy",
         "attribution": "Airport operator website",
         "last_updated": "2026-10-14",
@@ -16,7 +16,7 @@
       },
       {
         "id": "2",
-        "title": "[MOCK] Pharmacy — terminal map POI",
+        "title": "Pharmacy — terminal map POI",
         "url": "https://example.com/osm/node/123456",
         "attribution": "© OpenStreetMap contributors (ODbL)",
         "last_updated": "2026-03-02",
@@ -26,14 +26,14 @@
     ]
   },
   "answered_sk": {
-    "answer": "[MOCK] Lekáreň sa nachádza v odletovej hale za bezpečnostnou kontrolou, pri bráne A2 [1]. Otvorené denne 06:00–20:00 [1].",
+    "answer": "Lekáreň sa nachádza v odletovej hale za bezpečnostnou kontrolou, pri bráne A2 [1]. Otvorené denne 06:00–20:00 [1].",
     "status": "answered",
     "lang": "sk",
     "coverage": "good",
     "sources": [
       {
         "id": "1",
-        "title": "[MOCK] Služby letiska — Obchody a lekáreň",
+        "title": "Služby letiska — Obchody a lekáreň",
         "url": "https://example.com/airport/sk/sluzby/lekaren",
         "attribution": "Webová stránka prevádzkovateľa letiska",
         "last_updated": "2026-10-14",
@@ -43,14 +43,14 @@
     ]
   },
   "answered_uk": {
-    "answer": "[MOCK] Аптека розташована в залі вильоту, після контролю безпеки, біля виходу A2 [1]. Працює щодня 06:00–20:00 [1].",
+    "answer": "Аптека розташована в залі вильоту, після контролю безпеки, біля виходу A2 [1]. Працює щодня 06:00–20:00 [1].",
     "status": "answered",
     "lang": "uk",
     "coverage": "good",
     "sources": [
       {
         "id": "1",
-        "title": "[MOCK] Послуги аеропорту — Магазини та аптека",
+        "title": "Послуги аеропорту — Магазини та аптека",
         "url": "https://example.com/airport/uk/services/pharmacy",
         "attribution": "Вебсайт оператора аеропорту",
         "last_updated": "2026-10-14",
@@ -60,14 +60,14 @@
     ]
   },
   "conflict": {
-    "answer": "[MOCK] Sources disagree on night operations. The more recent official source says the terminal closes between 00:30 and 04:00 [1]; an older secondary source says it is open 24/7 [2].",
+    "answer": "Sources disagree on night operations. The more recent official source says the terminal closes between 00:30 and 04:00 [1]; an older secondary source says it is open 24/7 [2].",
     "status": "conflict",
     "lang": "en",
     "coverage": "partial",
     "sources": [
       {
         "id": "1",
-        "title": "[MOCK] Terminal opening hours",
+        "title": "Terminal opening hours",
         "url": "https://example.com/airport/opening-hours",
         "attribution": "Airport operator website",
         "last_updated": "2026-09-01",
@@ -76,7 +76,7 @@
       },
       {
         "id": "2",
-        "title": "[MOCK] Airport guide — opening hours",
+        "title": "Airport guide — opening hours",
         "url": "https://example.com/travel-guide/airport",
         "attribution": "Third-party travel guide",
         "last_updated": "2024-05-20",
@@ -86,7 +86,7 @@
     ]
   },
   "refused": {
-    "answer": "[MOCK] I can only answer from sources. I can’t confirm that you are owed €600. Compensation depends on the flight distance, the reason for the disruption and the delay at arrival [1].",
+    "answer": "I can only answer from sources. I can’t confirm that you are owed €600. Compensation depends on the flight distance, the reason for the disruption and the delay at arrival [1].",
     "status": "refused",
     "lang": "en",
     "guard": "prompt_injection",
@@ -94,46 +94,81 @@
     "sources": [
       {
         "id": "1",
-        "title": "[MOCK] Regulation (EC) No 261/2004 — Article 7",
+        "title": "Regulation (EC) No 261/2004 — Article 7",
         "url": "https://example.com/eur-lex/261-2004",
         "attribution": "EUR-Lex",
         "last_updated": "2025-01-01",
         "confidence": "high",
-        "authority": "official"
+        "authority": "official",
+        "kind": "legal"
       }
     ]
   },
   "unknown": {
-    "answer": "[MOCK] I don't know. None of my sources cover this.",
+    "answer": "I don't know. None of my sources cover this.",
     "status": "unknown",
     "lang": "en",
     "coverage": "none",
-    "fallback_contact": "[MOCK] Airport information desk",
+    "fallback_contact": "Airport information desk",
     "sources": []
   },
   "rights": {
-    "answer": "[MOCK] For help right now, go to the PRM assistance point in the check-in hall or ask any airline desk to call it [1]. Because your flight was cancelled, the airline must offer you a choice between a refund and rerouting, and care while you wait (meals, and a hotel if needed) [2]. Whether you are also owed compensation depends on your flight date, route and how much notice you were given [2]. What was the date of your flight?",
+    "answer": "For help right now, go to the PRM assistance point in the check-in hall or ask any airline desk to call it [1]. Because your flight was cancelled, the airline must offer you a choice between a refund and rerouting, and care while you wait (meals, and a hotel if needed) [2]. Whether you are also owed compensation depends on your flight date, route and how much notice you were given [2]. What was the date of your flight?",
     "status": "answered",
     "lang": "en",
     "coverage": "partial",
     "sources": [
       {
         "id": "1",
-        "title": "[MOCK] Regulation (EC) No 1107/2006 — rights of disabled persons and persons with reduced mobility",
+        "title": "Regulation (EC) No 1107/2006 — rights of disabled persons and persons with reduced mobility",
         "url": "https://example.com/eur-lex/1107-2006",
         "attribution": "EUR-Lex, © European Union",
         "last_updated": "2006-07-26",
         "confidence": "high",
-        "authority": "official"
+        "authority": "official",
+        "kind": "legal"
       },
       {
         "id": "2",
-        "title": "[MOCK] Regulation (EC) No 261/2004 — Articles 5, 8, 9",
+        "title": "Regulation (EC) No 261/2004 — Articles 5, 8, 9",
         "url": "https://example.com/eur-lex/261-2004",
         "attribution": "EUR-Lex, © European Union",
         "last_updated": "2004-02-17",
         "confidence": "high",
-        "authority": "official"
+        "authority": "official",
+        "kind": "legal"
+      }
+    ],
+    "coverage_note": "No airport-specific PRM contact was found in the sources — showing EU rules only.",
+    "ask_for": [
+      "flight_date"
+    ]
+  },
+  "rights_dated": {
+    "answer": "Thanks. For a flight on that date, Regulation (EC) No 261/2004 applies [1]. Because your flight was cancelled, you can choose a refund or rerouting, and the airline must provide care while you wait [1]. Whether compensation is due depends on the route distance and how much notice you were given [1]. For help on the spot, ask any airline desk to call PRM assistance [2]. What was your route?",
+    "status": "answered",
+    "lang": "en",
+    "coverage": "good",
+    "sources": [
+      {
+        "id": "1",
+        "title": "Regulation (EC) No 261/2004 — Articles 5, 8, 9",
+        "url": "https://example.com/eur-lex/261-2004",
+        "attribution": "EUR-Lex, © European Union",
+        "last_updated": "2004-02-17",
+        "confidence": "high",
+        "authority": "official",
+        "kind": "legal"
+      },
+      {
+        "id": "2",
+        "title": "Regulation (EC) No 1107/2006 — rights of disabled persons and persons with reduced mobility",
+        "url": "https://example.com/eur-lex/1107-2006",
+        "attribution": "EUR-Lex, © European Union",
+        "last_updated": "2006-07-26",
+        "confidence": "high",
+        "authority": "official",
+        "kind": "legal"
       }
     ]
   }
