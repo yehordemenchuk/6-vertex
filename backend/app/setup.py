@@ -1,8 +1,13 @@
 from contextlib import asynccontextmanager
 from langgraph.checkpoint.sqlite import SqliteSaver
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.ai.chain import Chain
+from app.exception.agent_exceptions import AgentError
+from app.logger import logger
 from app.ai.misc import setup_tracer
 from app.config import Config
 from app.persist.database import Base, engine
@@ -18,6 +23,22 @@ async def lifespan(app: FastAPI):
         yield
 
 
+# Spec: every failure is a non-2xx response with {"error": "..."}
+async def http_exception_handler(request: Request, exc: StarletteHTTPException):
+    return JSONResponse({"error": str(exc.detail)}, status_code=exc.status_code)
+
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    details = "; ".join(f"{'.'.join(str(p) for p in e['loc'])}: {e['msg']}" for e in exc.errors())
+    return JSONResponse({"error": f"Invalid request: {details}"}, status_code=422)
+
+async def agent_exception_handler(request: Request, exc: AgentError):
+    logger.error(f"Agent error: {exc}")
+    return JSONResponse({"error": str(exc)}, status_code=502)
+
+async def unhandled_exception_handler(request: Request, exc: Exception):
+    logger.exception("Unhandled error")
+    return JSONResponse({"error": "Internal server error"}, status_code=500)
+
 def build_app(title: str):
     Base.metadata.create_all(bind=engine)
 
@@ -28,6 +49,11 @@ def build_app(title: str):
     app.include_router(chat_router)
     app.include_router(ask_router)
     app.include_router(session_router)
+
+    app.add_exception_handler(StarletteHTTPException, http_exception_handler)
+    app.add_exception_handler(RequestValidationError, validation_exception_handler)
+    app.add_exception_handler(AgentError, agent_exception_handler)
+    app.add_exception_handler(Exception, unhandled_exception_handler)
 
     app.add_middleware(
         CORSMiddleware,

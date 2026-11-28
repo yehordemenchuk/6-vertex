@@ -10,6 +10,12 @@ def read_txt(file_path: str) -> str:
     with open(file_path, 'r', encoding='utf-8') as f:
         return f.read()
 
+def read_lines(file_path: str) -> list[str]:
+    """Non-empty lines of a text file, without comment lines starting with #."""
+    lines = [line.strip() for line in read_txt(file_path).splitlines()]
+
+    return [line for line in lines if line and not line.startswith("#")]
+
 def format_docs(docs):
     return '\n\n'.join(doc.page_content for doc in docs)
 

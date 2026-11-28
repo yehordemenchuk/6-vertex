@@ -1,3 +1,6 @@
+import ast
+import json
+
 import requests
 from langchain_core.tools import tool
 
@@ -14,6 +17,23 @@ def call_api(url: str, method: str = "GET", headers : dict = None, body: dict = 
     logger.debug(f'{url} response body: {response.json()}')
 
     return response
+
+def parse_tool_json(content) -> dict:
+    """search_in_internet returns a dict; LangChain stores it in the tool message as a string
+    (JSON or Python repr). Turn it back into a dict; {} if not parseable."""
+    if isinstance(content, dict):
+        return content
+
+    text = str(content)
+
+    for parser in (json.loads, ast.literal_eval):
+        try:
+            data = parser(text)
+            return data if isinstance(data, dict) else {}
+        except (ValueError, SyntaxError):
+            continue
+
+    return {}
 
 @tool
 def search_in_internet(query: str):
