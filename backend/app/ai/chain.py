@@ -13,7 +13,7 @@ from app.ai.misc import read_txt
 from app.ai.models_integration import AutoToolChoiceChatOpenAI
 from app.ai.tools import search_in_internet, get_current_time
 from app.ai.tools.community_tools import build_community_tool
-from app.ai.staff_card import build_staff_card, draft_messages, passenger_messages
+from app.ai.staff_card import build_staff_card, draft_messages, select_turns, split_turns
 from app.ai.timeline import build_timeline
 from app.ai.tools.retriever_tools import retriever_tool
 from app.ai.verifier import OUT_OF_SCOPE, verify_response
@@ -297,24 +297,29 @@ class Chain:
         return build_timeline(facts, result["messages"], lang, flight)
 
     def get_staff_card(self, session_uuid: str, target_lang: str, lang: str,
-                       flight: Optional[dict] = None) -> StaffCardResponse:
+                       flight: Optional[dict] = None, question: Optional[str] = None) -> StaffCardResponse:
         messages = self.agent.get_state({"configurable": {"thread_id": session_uuid}}).values.get("messages", [])
 
-        questions = passenger_messages(messages)
+        turns = split_turns(messages)
 
-        if not questions:
+        if not turns and not question:
             raise NothingToShowError("No passenger messages in this session")
+
+        # With a question: only that question and its clarifications, not other topics of the session
+        turns = select_turns(turns, question)
+        questions = [turn.question for turn in turns]
 
         model = staff_card_llm.with_structured_output(StaffCardDraft, method="function_calling", include_raw=True)
 
-        result = self.limited(lambda: model.invoke(draft_messages(questions, target_lang, lang, flight)))
+        result = self.limited(lambda: model.invoke(draft_messages(questions, target_lang, lang, flight,
+                                                                  focused=bool(question))))
 
         draft = result.get("parsed") or parse_draft_text(result.get("raw"))
 
         if draft is None:
             raise AgentError(f"The assistant did not return the card: {result.get('parsing_error')}")
 
-        card = build_staff_card(draft, messages, target_lang, parse_flight_date(flight.get("date")) if flight else None)
+        card = build_staff_card(draft, turns, target_lang, parse_flight_date(flight.get("date")) if flight else None)
 
         if not card.lines:
             raise NothingToShowError("Nothing to put on the card")

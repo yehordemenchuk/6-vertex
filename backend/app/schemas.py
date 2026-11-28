@@ -182,6 +182,8 @@ class StaffCardRequest(BaseModel):
     session_uuid: str = Field(min_length=1, max_length=36)
     target_lang: Literal["sk", "en"] = Field(description="Language of the airport staff")
     lang: Lang = Field(description="Language of the passenger")
+    # The question of the answer under which the button was pressed: the card is about this question only
+    question: Optional[str] = Field(default=None, min_length=1, max_length=1000)
     flight: Optional[FlightInfo] = None
 
 class StaffCardLine(BaseModel):

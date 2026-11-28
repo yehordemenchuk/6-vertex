@@ -14,7 +14,7 @@ class Config:
         "OPENAI_API_BASE", "https://api.openai.com/v1"
     )
 
-    TEMPERATURE = float(os.getenv("TEMPERATURE", "0.1"))
+    TEMPERATURE = float(os.getenv("TEMPERATURE", "0.05"))
     # Empty value = do not send reasoning_effort (some OpenAI-compatible providers reject it)
     REASONING_EFFORT = os.getenv("REASONING_EFFORT", "low").strip() or None
     LLM_TIMEOUT_SECONDS = float(os.getenv("LLM_TIMEOUT_SECONDS", "40"))

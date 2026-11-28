@@ -94,4 +94,4 @@ def staff_card(card_request: StaffCardRequest, chain: Chain = Depends(get_chain)
     flight = card_request.flight.model_dump(by_alias=True, exclude_none=True) if card_request.flight else None
 
     return run_with_timeout(chain.get_staff_card, card_request.session_uuid, card_request.target_lang,
-                            card_request.lang, flight or None)
+                            card_request.lang, flight or None, card_request.question)
