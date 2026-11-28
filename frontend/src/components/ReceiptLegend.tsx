@@ -9,12 +9,22 @@ const TRUST: { level: 'high' | 'medium' | 'low'; desc: StringKey }[] = [
   { level: 'low', desc: 'legendLow' },
 ];
 
+// Open on wide screens; on a phone it starts as one line so the chat keeps the space.
+// (It explains the markers — the receipts themselves are never collapsed.)
+function startsOpen(): boolean {
+  try {
+    return window.matchMedia('(min-width: 700px)').matches;
+  } catch {
+    return true;
+  }
+}
+
 export function ReceiptLegend({ lang }: { lang: Lang }) {
   return (
-    <section className="legend" aria-labelledby="legend-title">
-      <h2 id="legend-title" className="legend-title">
-        {t(lang, 'legendTitle')}
-      </h2>
+    <details className="legend" open={startsOpen()}>
+      <summary className="legend-title">
+        <h2 id="legend-title">{t(lang, 'legendTitle')}</h2>
+      </summary>
       <dl className="legend-list">
         <div>
           <dt>
@@ -67,6 +77,6 @@ export function ReceiptLegend({ lang }: { lang: Lang }) {
           <dd>{t(lang, 'legendOutdated')}</dd>
         </div>
       </dl>
-    </section>
+    </details>
   );
 }

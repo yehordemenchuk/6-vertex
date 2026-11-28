@@ -11,6 +11,8 @@ import { FlightPanel, flightSummary } from './components/FlightPanel';
 import { ObservationsPanel } from './components/ObservationsPanel';
 import { KioskIdleDialog } from './components/KioskIdleDialog';
 import { FRAME_PARAM, MobilePreview } from './components/MobilePreview';
+import { StaffCard } from './components/StaffCard';
+import { ExampleCards } from './components/ExampleCards';
 
 // Each turn remembers the language it was asked in and the flight details sent
 // with it: switching language later changes the UI chrome, never past answers.
@@ -89,6 +91,7 @@ export default function App() {
   const turnEls = useRef(new Map<number, HTMLLIElement>());
   const busy = turns.some((x) => x.state === 'loading');
   const [tab, setTab] = useState<Tab>('chat');
+  const [staffFor, setStaffFor] = useState<number | null>(null); // turn id whose staff card is open
   const [airport, setAirport] = useState(initialAirport);
 
   useEffect(() => {
@@ -134,6 +137,7 @@ export default function App() {
     setTab('chat');
     setLang(DEFAULT_LANG);
     setIdleLeft(null);
+    setStaffFor(null);
     resetSession();
     lastActive.current = Date.now();
     scrollRef.current?.scrollTo({ top: 0 });
@@ -334,6 +338,7 @@ export default function App() {
           {turns.length === 0 && (
             <div className="intro">
               <p className="empty">{t(lang, 'empty')}</p>
+              <ExampleCards lang={lang} disabled={busy} onPick={(q) => send(q)} />
               <ReceiptLegend lang={lang} />
             </div>
           )}
@@ -381,6 +386,7 @@ export default function App() {
                       onComplete={() => reveal(turn.id)}
                       onFlightDate={turn.id === lastId && !busy ? answerFlightDate : undefined}
                       onOpenCommunity={openCommunity}
+                      onShowStaff={() => setStaffFor(turn.id)}
                     />
                   )}
                   {turn.state === 'error' && (
@@ -427,6 +433,19 @@ export default function App() {
           </div>
         </div>
       </footer>
+      {(() => {
+        const turn = turns.find((x) => x.id === staffFor);
+        return turn && turn.state === 'done' ? (
+          <StaffCard
+            lang={lang}
+            question={turn.question}
+            response={turn.response}
+            flight={turn.flight}
+            onClose={() => setStaffFor(null)}
+          />
+        ) : null;
+      })()}
+
       {kiosk && idleLeft !== null && (
         <KioskIdleDialog
           lang={lang}

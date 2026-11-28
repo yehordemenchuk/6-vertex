@@ -14,7 +14,18 @@ type Props = { lang: Lang; disabled: boolean; onPick: (question: string) => void
 
 export function SuggestionChips({ lang, disabled, onPick }: Props) {
   return (
-    <div className="chips" role="group" aria-label={t(lang, 'suggestionsLabel')}>
+    <div
+      className="chips"
+      role="group"
+      aria-label={t(lang, 'suggestionsLabel')}
+      // On phones the chips are one sideways-scrolling row: let a mouse wheel scroll it too.
+      onWheel={(e) => {
+        const el = e.currentTarget;
+        if (el.scrollWidth > el.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+          el.scrollLeft += e.deltaY;
+        }
+      }}
+    >
       {CHIPS.map((c) => (
         <button
           key={c.question}

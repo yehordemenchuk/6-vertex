@@ -53,6 +53,15 @@ export function ObservationsPanel({ lang, airport, onAirportChange, active }: Pr
   const [, tick] = useState(0); // re-render so "x min ago" stays current
   const textRef = useRef<HTMLTextAreaElement>(null);
 
+  // Textarea grows with the text (2 lines when empty, capped), shrinks back after posting.
+  // Measured only while the tab is visible: a hidden element reports height 0.
+  useEffect(() => {
+    const el = textRef.current;
+    if (!el || !active) return;
+    el.style.height = 'auto';
+    if (el.scrollHeight > 0) el.style.height = `${Math.min(el.scrollHeight + 2, 160)}px`;
+  }, [text, active]);
+
   // Parent can switch the airport (e.g. a chat receipt for another airport).
   useEffect(() => setCode(airport), [airport]);
 
@@ -155,9 +164,16 @@ export function ObservationsPanel({ lang, airport, onAirportChange, active }: Pr
             ))}
           </datalist>
         </label>
-        <button type="button" className="obs-refresh" onClick={() => void load()} disabled={loading || !valid}>
-          <span aria-hidden="true">↻ </span>
-          {t(lang, 'obsRefresh')}
+        <button
+          type="button"
+          className="obs-refresh"
+          onClick={() => void load()}
+          disabled={loading || !valid}
+          title={t(lang, 'obsRefresh')}
+        >
+          <span aria-hidden="true">↻</span>
+          {/* text hidden visually on phones (icon button), always read by screen readers */}
+          <span className="obs-refresh-text"> {t(lang, 'obsRefresh')}</span>
         </button>
       </div>
       {!valid && (
@@ -216,7 +232,7 @@ export function ObservationsPanel({ lang, airport, onAirportChange, active }: Pr
           ref={textRef}
           value={text}
           maxLength={MAX_LEN}
-          rows={3}
+          rows={2}
           placeholder={t(lang, 'obsPlaceholder')}
           aria-describedby={`${uid}-count ${uid}-privacy`}
           onChange={(e) => {

@@ -30,9 +30,11 @@ type Props = {
   onFlightDate?: (isoDate: string) => void;
   // passenger-board receipts switch to the Observations tab
   onOpenCommunity?: (airport: string) => void;
+  // opens the "show to staff" card for this answer
+  onShowStaff?: () => void;
 };
 
-export function AnswerBubble({ response, lang, askedLang, onComplete, onFlightDate, onOpenCommunity }: Props) {
+export function AnswerBubble({ response, lang, askedLang, onComplete, onFlightDate, onOpenCommunity, onShowStaff }: Props) {
   const [typed, setTyped] = useState(false);
   const onDone = useCallback(() => setTyped(true), []);
   const [active, setActive] = useState<number | null>(null);
@@ -221,7 +223,7 @@ export function AnswerBubble({ response, lang, askedLang, onComplete, onFlightDa
 
           <section className="sources" aria-label={t(lang, 'sources')}>
             <h3 className="sources-heading">
-              {t(lang, 'sources')} ({sources.length})
+              {t(lang, 'sources')} · {sources.length}
             </h3>
             {status === 'conflict' && (
               <ConflictTimeline sources={sources} newer={newer} lang={lang} active={active} onHover={fromCard} />
@@ -260,6 +262,14 @@ export function AnswerBubble({ response, lang, askedLang, onComplete, onFlightDa
               </div>
             )}
           </section>
+
+          {/* A card to turn towards staff — not for refusals (nothing to ask staff for). */}
+          {onShowStaff && status !== 'refused' && (
+            <button type="button" className="staff-open" onClick={onShowStaff}>
+              <span aria-hidden="true">🗣 </span>
+              {t(lang, 'staffButton')}
+            </button>
+          )}
         </>
       )}
 
