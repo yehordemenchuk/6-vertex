@@ -30,6 +30,39 @@ export type CommunityPostRequest = { text: string; airport: string; user_uuid?: 
 export type StaffCardLine = { target: string; own: string };
 export type StaffCardResponse = { target_lang: string; lines: StaffCardLine[]; regulations: string[] };
 
+// Personal flight timeline (POST /timeline). The model collects facts with sources; the
+// backend checks every value against its source's text and does the arithmetic.
+export type TimelineFlight = {
+  number: string;
+  from_iata?: string;
+  to_iata?: string;
+  from_city?: string;
+  to_city?: string;
+  timezone?: string;
+  departure_local?: string; // scheduled, local ISO
+  estimated_local?: string;
+  kind: 'live' | 'schedule' | 'unknown';
+  source_id?: string;
+  gate?: string;
+  gate_source_id?: string;
+};
+export type TimelineResponse = {
+  status: 'answered' | 'unknown';
+  lang: string;
+  now_local?: string;
+  flight: TimelineFlight;
+  minutes_to_departure?: number;
+  phase: 'before_departure' | 'departed' | 'unknown';
+  security_queue?: { minutes: number; age_minutes: number; source_id: string };
+  gate?: { be_at_gate_local: string; gate_close_minutes: number; source_id: string };
+  free_minutes?: number;
+  open_now: { name: string; location: 'airside' | 'landside' | 'unknown'; until_local: string; days_note?: string; source_id: string }[];
+  transport: { mode: string; line?: string; destination?: string; duration_minutes?: number; note?: string; source_id: string }[];
+  not_confirmed: string[];
+  unverified: string[];
+  sources: Source[];
+};
+
 export type AskRequest = {
   question: string;
   lang: string;

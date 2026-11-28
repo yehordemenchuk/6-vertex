@@ -17,7 +17,14 @@ function newerIds(sources: Source[]): Set<string> {
   return new Set(dated.filter((x) => x.time === max).map((x) => x.id));
 }
 
-const CITE_RE = /(\[\d+\])/g;
+const INLINE_RE = /(\*\*[^*\n]+\*\*|\[\d+\])/g;
+
+// While the answer is typing out, show it without markdown markers (no flashing asterisks).
+const plainForTyping = (text: string) =>
+  text
+    .replace(/\*\*([^*\n]+)\*\*/g, '$1')
+    .replace(/^\s*#{1,6}\s+/gm, '')
+    .replace(/^\s*[-*]\s+/gm, '• ');
 
 // `lang` = current UI language (labels); `askedLang` = language the question was asked in.
 type Props = {
@@ -115,31 +122,94 @@ export function AnswerBubble({ response, lang, askedLang, onComplete, onFlightDa
     card.focus({ preventScroll: true });
   }
 
-  // The answer text with each [n] turned into a link to its receipt.
-  // Only wraps existing tokens — the text itself is unchanged.
-  function linkedAnswer(text: string): ReactNode[] {
-    return text.split(CITE_RE).map((part, i) => {
-      const m = part.match(/^\[(\d+)\]$/);
-      const n = m ? Number(m[1]) : NaN;
-      const source = byNumber.get(n);
-      if (!m || !source) return part;
-      return (
-        <a
-          key={i}
-          className={active === n ? 'cite is-active' : 'cite'}
-          href={`#${cardId(n)}`}
-          data-cite={n}
-          aria-label={`${t(lang, 'sourceN')} ${n}: ${source.title}`}
-          onMouseEnter={fromCite(n)}
-          onMouseLeave={clearCite}
-          onFocus={fromCite(n)}
-          onBlur={clearCite}
-          onClick={(e) => jumpTo(e, n)}
-        >
-          {part}
-        </a>
-      );
+  // A [n] citation as a link to its receipt (only when that receipt exists).
+  function citeLink(part: string, n: number, key: string): ReactNode {
+    const source = byNumber.get(n);
+    if (!source) return part;
+    return (
+      <a
+        key={key}
+        className={active === n ? 'cite is-active' : 'cite'}
+        href={`#${cardId(n)}`}
+        data-cite={n}
+        aria-label={`${t(lang, 'sourceN')} ${n}: ${source.title}`}
+        onMouseEnter={fromCite(n)}
+        onMouseLeave={clearCite}
+        onFocus={fromCite(n)}
+        onBlur={clearCite}
+        onClick={(e) => jumpTo(e, n)}
+      >
+        {part}
+      </a>
+    );
+  }
+
+  // Inline formatting: **bold** and [n] citations. Plain React text — never HTML.
+  function inline(text: string, key: string): ReactNode[] {
+    return text.split(INLINE_RE).map((part, i) => {
+      const k = `${key}.${i}`;
+      const bold = part.match(/^\*\*([^*\n]+)\*\*$/);
+      if (bold) return <strong key={k}>{inline(bold[1], k)}</strong>;
+      const cite = part.match(/^\[(\d+)\]$/);
+      if (cite) return citeLink(part, Number(cite[1]), k);
+      return part;
     });
+  }
+
+  // Block formatting the model uses: paragraphs, "- " / "1. " lists, "### " headings.
+  // Only the presentation changes — every word of the answer stays as sent.
+  function formattedAnswer(text: string): ReactNode[] {
+    const out: ReactNode[] = [];
+    let para: string[] = [];
+    let list: { ordered: boolean; items: string[] } | null = null;
+    const flushPara = () => {
+      if (!para.length) return;
+      const k = `p${out.length}`;
+      out.push(
+        <p key={k}>
+          {para.flatMap((line, i) => (i ? [<br key={`${k}br${i}`} />, ...inline(line, `${k}.${i}`)] : inline(line, `${k}.${i}`)))}
+        </p>,
+      );
+      para = [];
+    };
+    const flushList = () => {
+      if (!list) return;
+      const k = `l${out.length}`;
+      const items = list.items.map((it, i) => <li key={`${k}.${i}`}>{inline(it, `${k}.${i}`)}</li>);
+      out.push(list.ordered ? <ol key={k}>{items}</ol> : <ul key={k}>{items}</ul>);
+      list = null;
+    };
+    for (const raw of text.split(/\r?\n/)) {
+      const line = raw.trimEnd();
+      const bullet = line.match(/^\s*[-*•]\s+(.*)$/);
+      const numbered = line.match(/^\s*\d+[.)]\s+(.*)$/);
+      const heading = line.match(/^\s*#{1,6}\s+(.*)$/);
+      if (!line.trim()) {
+        flushPara();
+        flushList();
+      } else if (bullet || numbered) {
+        flushPara();
+        const ordered = Boolean(numbered);
+        if (list && list.ordered !== ordered) flushList();
+        if (!list) list = { ordered, items: [] };
+        list.items.push((bullet ?? numbered)![1]);
+      } else if (heading) {
+        flushPara();
+        flushList();
+        const k = `h${out.length}`;
+        out.push(
+          <p key={k} className="answer-h">
+            <strong>{inline(heading[1], k)}</strong>
+          </p>,
+        );
+      } else {
+        flushList();
+        para.push(line);
+      }
+    }
+    flushPara();
+    flushList();
+    return out;
   }
 
   return (
@@ -185,9 +255,9 @@ export function AnswerBubble({ response, lang, askedLang, onComplete, onFlightDa
       )}
 
       {/* `answer` is rendered verbatim — never translated or reworded client-side. */}
-      <p className="answer-text" lang={response.lang ?? askedLang}>
-        {typed ? linkedAnswer(response.answer) : <TypedText text={response.answer} onDone={onDone} />}
-      </p>
+      <div className={typed ? 'answer-text' : 'answer-text is-typing'} lang={response.lang ?? askedLang}>
+        {typed ? formattedAnswer(response.answer) : <TypedText text={plainForTyping(response.answer)} onDone={onDone} />}
+      </div>
 
       {/* The answer asked for the flight date → answer it inline, no typing needed. */}
       {typed && onFlightDate && response.ask_for?.includes('flight_date') && (

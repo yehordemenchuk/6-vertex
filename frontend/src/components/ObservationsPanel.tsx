@@ -38,9 +38,11 @@ type Props = {
   airport: string;
   onAirportChange: (code: string) => void;
   active: boolean; // poll only while the tab is visible
+  // Text to put into the form (e.g. from the timeline's "Report what you see"); n changes on every request.
+  prefill?: { text: string; n: number } | null;
 };
 
-export function ObservationsPanel({ lang, airport, onAirportChange, active }: Props) {
+export function ObservationsPanel({ lang, airport, onAirportChange, active, prefill }: Props) {
   const uid = useId().replace(/:/g, '');
   const [code, setCode] = useState(airport);
   const [posts, setPosts] = useState<CommunityPost[]>([]);
@@ -61,6 +63,20 @@ export function ObservationsPanel({ lang, airport, onAirportChange, active }: Pr
     el.style.height = 'auto';
     if (el.scrollHeight > 0) el.style.height = `${Math.min(el.scrollHeight + 2, 160)}px`;
   }, [text, active]);
+
+  // Prefilled report: put the text in, cursor where the passenger fills in the number.
+  useEffect(() => {
+    if (!prefill?.text) return;
+    setText(prefill.text);
+    setSent(false);
+    requestAnimationFrame(() => {
+      const el = textRef.current;
+      if (!el) return;
+      const at = Math.max(prefill.text.indexOf('~') + 1, prefill.text.indexOf('…'));
+      el.focus();
+      if (at > 0) el.setSelectionRange(at, at);
+    });
+  }, [prefill?.n]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Parent can switch the airport (e.g. a chat receipt for another airport).
   useEffect(() => setCode(airport), [airport]);

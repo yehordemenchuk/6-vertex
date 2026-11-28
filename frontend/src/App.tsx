@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { AIRPORT_RE, ask, resetSession, USE_MOCK } from './api';
-import type { AskResponse } from './types';
+import { AIRPORT_RE, ApiError, ask, resetSession, timeline, USE_MOCK } from './api';
+import type { AskResponse, TimelineResponse } from './types';
 import { DEFAULT_LANG, LANGS, t, type Lang } from './i18n';
 import { EMPTY_FLIGHT, toPayload, type FlightForm, type FlightPayload } from './flight';
 import { AnswerBubble } from './components/AnswerBubble';
@@ -14,6 +14,8 @@ import { FRAME_PARAM, MobilePreview } from './components/MobilePreview';
 import { StaffCard } from './components/StaffCard';
 import { ExampleCards } from './components/ExampleCards';
 import { VoiceButton } from './components/VoiceButton';
+import { TimelineCard } from './components/TimelineCard';
+import { Thinking } from './components/Thinking';
 
 // Each turn remembers the language it was asked in and the flight details sent
 // with it: switching language later changes the UI chrome, never past answers.
@@ -21,7 +23,15 @@ type TurnBase = { id: number; question: string; lang: Lang; flight?: FlightPaylo
 type Turn =
   | (TurnBase & { state: 'loading' })
   | (TurnBase & { state: 'done'; response: AskResponse })
-  | (TurnBase & { state: 'error' });
+  | (TurnBase & { state: 'error'; error: ErrorKind });
+
+// A failure is never shown as "I don't know"; and a slow backend is not "no connection".
+type ErrorKind = 'timeout' | 'server' | 'network';
+function errorKind(err: unknown): ErrorKind {
+  if (err instanceof ApiError) return err.status === 504 ? 'timeout' : 'server';
+  return 'network';
+}
+const ERROR_TEXT = { timeout: 'timeoutError', server: 'serverError', network: 'networkError' } as const;
 
 const LANG_KEY = 'ask-airport-lang';
 function initialLang(): Lang {
@@ -70,6 +80,8 @@ function urlParams(): URLSearchParams {
   }
 }
 const IN_FRAME = urlParams().get(FRAME_PARAM) === 'mobile';
+// ?dev shows the phone-preview and kiosk buttons in the header (kiosk itself starts with ?kiosk).
+const DEV = urlParams().has('dev');
 
 const baseOf = (turn: Turn): TurnBase => ({
   id: turn.id,
@@ -94,6 +106,42 @@ export default function App() {
   const busy = turns.some((x) => x.state === 'loading');
   const [tab, setTab] = useState<Tab>('chat');
   const [staffFor, setStaffFor] = useState<number | null>(null); // turn id whose staff card is open
+
+  // Report requested from the timeline: board opens with the queue template ready.
+  const [obsPrefill, setObsPrefill] = useState<{ text: string; n: number } | null>(null);
+
+  // ---------- Personal flight timeline ----------
+  type TimelineState = { number: string; data?: TimelineResponse; fetchedAt: number; loading: boolean; error?: string };
+  const [tl, setTl] = useState<TimelineState | null>(null);
+  const flightNo = flightPayload?.number;
+
+  async function buildTimeline() {
+    if (!flightPayload?.number) return;
+    const number = flightPayload.number;
+    setTl((prev) => ({ number, data: prev?.number === number ? prev.data : undefined, fetchedAt: prev?.fetchedAt ?? 0, loading: true }));
+    try {
+      const data = await timeline({ flight: flightPayload, lang });
+      setTl({ number, data, fetchedAt: Date.now(), loading: false });
+    } catch (err) {
+      console.error(err);
+      const message = err instanceof ApiError ? err.message : t(lang, 'tlError');
+      setTl((prev) => (prev ? { ...prev, loading: false, error: message } : null));
+    }
+  }
+
+  // Another flight number in "My flight" → the old timeline no longer applies.
+  useEffect(() => {
+    setTl((prev) => (prev && prev.number !== flightNo ? null : prev));
+  }, [flightNo]);
+
+  // Refresh every 5 minutes while it is shown (each refresh is a model call — not more often).
+  const tlShown = Boolean(tl?.data) && tab === 'chat';
+  useEffect(() => {
+    if (!tlShown) return;
+    const id = setInterval(() => void buildTimeline(), 5 * 60_000);
+    return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tlShown, tl?.number]);
   const [airport, setAirport] = useState(initialAirport);
 
   useEffect(() => {
@@ -140,6 +188,7 @@ export default function App() {
     setLang(DEFAULT_LANG);
     setIdleLeft(null);
     setStaffFor(null);
+    setTl(null);
     resetSession();
     lastActive.current = Date.now();
     scrollRef.current?.scrollTo({ top: 0 });
@@ -220,7 +269,7 @@ export default function App() {
     } catch (err) {
       // A failed fetch is NOT "I don't know" — keep it visibly distinct.
       console.error(err);
-      setTurns((ts) => ts.map((x) => (x.id === base.id ? { ...base, state: 'error' } : x)));
+      setTurns((ts) => ts.map((x) => (x.id === base.id ? { ...base, state: 'error', error: errorKind(err) } : x)));
     }
   }
 
@@ -292,7 +341,7 @@ export default function App() {
                   {t(lang, 'kioskExit')}
                 </button>
               </>
-            ) : IN_FRAME ? null : (
+            ) : IN_FRAME || !DEV ? null : (
               <>
                 <button type="button" className="hdr-btn" onClick={() => setMobile(true)} title={t(lang, 'mobileOnHint')}>
                   <span aria-hidden="true">📱 </span>
@@ -330,13 +379,63 @@ export default function App() {
 
       <div className="chat-scroll" id="panel-obs" role="tabpanel" aria-labelledby="tab-obs" hidden={tab !== 'obs'}>
         <div className="chat">
-          <ObservationsPanel lang={lang} airport={airport} onAirportChange={setAirport} active={tab === 'obs'} />
+          <ObservationsPanel
+            lang={lang}
+            airport={airport}
+            onAirportChange={setAirport}
+            active={tab === 'obs'}
+            prefill={obsPrefill}
+          />
         </div>
       </div>
 
       <div className="chat-scroll" ref={scrollRef} id="panel-chat" role="tabpanel" aria-labelledby="tab-chat" hidden={tab !== 'chat'}>
         <main className="chat">
           <h2 className="sr-only">{t(lang, 'conversation')}</h2>
+
+          {/* Personal timeline for the flight in "My flight" — every row with its receipt. */}
+          {tl?.data ? (
+            <TimelineCard
+              lang={lang}
+              data={tl.data}
+              fetchedAt={tl.fetchedAt}
+              loading={tl.loading}
+              onRefresh={() => void buildTimeline()}
+              onHide={() => setTl(null)}
+              onOpenCommunity={openCommunity}
+              onReportQueue={(code) => {
+                setObsPrefill({ text: t(lang, 'obsTplQueue'), n: Date.now() });
+                openCommunity(code);
+              }}
+              onAsk={(question) => send(question)}
+            />
+          ) : (
+            flightNo && (
+              <div className="tl-start">
+                {tl?.loading ? (
+                  <div className="thinking" role="status">
+                    <span className="dots" aria-hidden="true">
+                      <span />
+                      <span />
+                      <span />
+                    </span>
+                    <span>{t(lang, 'tlLoading')}</span>
+                  </div>
+                ) : (
+                  <button type="button" className="tl-build" onClick={() => void buildTimeline()}>
+                    <span aria-hidden="true">⏱ </span>
+                    {t(lang, 'tlBuild').replace('{flight}', flightNo)}
+                  </button>
+                )}
+                {tl?.error && !tl.loading && (
+                  <p className="obs-error" role="alert">
+                    <span aria-hidden="true">⚡ </span>
+                    {t(lang, 'tlError')} {tl.error !== t(lang, 'tlError') ? tl.error : ''}
+                  </p>
+                )}
+              </div>
+            )
+          )}
           {turns.length === 0 && (
             <div className="intro">
               <p className="empty">{t(lang, 'empty')}</p>
@@ -370,16 +469,7 @@ export default function App() {
 
                 <div className="msg msg-bot" aria-busy={turn.state === 'loading'}>
                   <span className="sr-only">{t(lang, 'assistant')}: </span>
-                  {turn.state === 'loading' && (
-                    <div className="thinking">
-                      <span className="dots" aria-hidden="true">
-                        <span />
-                        <span />
-                        <span />
-                      </span>
-                      <span>{t(lang, 'thinking')}</span>
-                    </div>
-                  )}
+                  {turn.state === 'loading' && <Thinking lang={lang} />}
                   {turn.state === 'done' && (
                     <AnswerBubble
                       response={turn.response}
@@ -395,7 +485,7 @@ export default function App() {
                     <div className="net-error" role="alert">
                       <p>
                         <span aria-hidden="true">⚡ </span>
-                        {t(lang, 'networkError')}
+                        {t(lang, ERROR_TEXT[turn.error])}
                       </p>
                       <button type="button" onClick={() => retry(turn)}>
                         {t(lang, 'retry')}
@@ -411,7 +501,8 @@ export default function App() {
 
       <footer className="composer" hidden={tab !== 'chat'}>
         <div className="composer-inner">
-          <SuggestionChips lang={lang} disabled={busy} onPick={(q) => send(q)} />
+          {/* On the empty screen the same questions are the example cards — no duplicate row. */}
+          {turns.length > 0 && <SuggestionChips lang={lang} disabled={busy} onPick={(q) => send(q)} />}
           {/* Flight panel sits beside (not inside) the form, so Enter in its fields never sends a question. */}
           <div className="composer-row">
           <FlightPanel lang={lang} value={flight} payload={flightPayload} onChange={setFlight} />

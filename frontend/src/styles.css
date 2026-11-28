@@ -755,3 +755,101 @@ button:disabled { background: var(--card); border-color: var(--border); color: v
   background: var(--surface); color: var(--text); border: 1px solid var(--border); box-shadow: var(--shadow);
 }
 .voice-status.is-error { border-left: 3px solid var(--error-border); }
+
+/* ---------- Personal flight timeline ---------- */
+.tl-start { display: grid; gap: 8px; margin-bottom: 16px; }
+.tl-build {
+  justify-self: start; padding: 9px 16px; font-weight: 500;
+  background: var(--surface); color: var(--accent); border: 1px solid var(--accent); box-shadow: var(--shadow);
+}
+.tl-build:hover:not(:disabled) { background: var(--user-bg); color: var(--accent); }
+.timeline-card {
+  display: grid; gap: 12px; margin-bottom: 18px; padding: 16px 18px;
+  background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--accent);
+  border-radius: var(--r); box-shadow: var(--shadow);
+}
+.tl-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.tl-head h2 { margin: 0; flex: 1; color: var(--text); font-weight: 600; }
+.tl-updated { font-size: var(--label); color: var(--muted); }
+.tl-head .hdr-btn { padding: 2px 10px; font-size: 0.8rem; }
+.tl-flight { display: grid; gap: 2px; }
+.tl-flight p { margin: 0; }
+.tl-flight-main { font-size: 1.02rem; font-weight: 500; }
+.tl-code { font-family: var(--font-mono); font-weight: 600; }
+.tl-kind { font-size: var(--label); color: var(--muted); }
+.tl-kind.is-unknown { color: var(--medium); font-weight: 500; }
+.tl-now { font-size: 1.05rem; }
+.tl-muted { color: var(--muted); font-weight: 400; }
+.tl-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.tl-row { display: grid; grid-template-columns: 1.6rem 1fr; gap: 8px; align-items: start; }
+.tl-icon {
+  width: 1.6rem; height: 1.6rem; display: grid; place-items: center; border-radius: 50%;
+  background: var(--user-bg); color: var(--accent); font-weight: 600; font-size: 0.9rem;
+}
+.tl-row.is-warn .tl-icon { background: var(--card); color: var(--medium); border: 1px solid var(--border); }
+.tl-row.is-ok .tl-icon { background: var(--user-bg); color: var(--high); }
+.tl-sub { display: block; font-size: var(--label); color: var(--muted); margin-top: 1px; }
+.tl-group { display: grid; gap: 4px; }
+.tl-list { margin: 0; padding-left: 1.1rem; display: grid; gap: 2px; }
+.tl-name { font-weight: 500; }
+.tl-gaps { font-size: var(--label); color: var(--muted); padding: 8px 10px; background: var(--card); border-radius: var(--r); }
+.tl-gaps p { margin: 0; }
+.tl-gaps p + p { margin-top: 4px; }
+
+/* ---------- Timeline v2: verdict + time axis ---------- */
+.tl-head h2 .tl-code { font-size: 0.95em; }
+/* 1) verdict: the line read in one second */
+.tl-verdict { display: grid; gap: 2px; padding: 4px 0 2px; }
+.tl-verdict p { margin: 0; }
+.tl-verdict-main { font-size: clamp(1.35rem, 4.2vw, 1.7rem); font-weight: 650; line-height: 1.2; letter-spacing: -0.01em; color: var(--text); }
+.tl-verdict.is-ok .tl-verdict-main { color: var(--accent); }
+.tl-verdict.is-warn .tl-verdict-main { color: var(--text); }
+.tl-verdict-sub { font-size: var(--label); color: var(--muted); }
+
+/* 2) axis: [time] [rail + dot] [content] */
+.tl-axis { list-style: none; margin: 0; padding: 0; position: relative; }
+.tl-node { display: grid; grid-template-columns: 3.4rem 1.4rem 1fr; align-items: start; position: relative; padding-bottom: 14px; }
+.tl-node:last-child { padding-bottom: 0; }
+/* the rail: a line from this dot down to the next one */
+.tl-node::before {
+  content: ''; position: absolute; left: calc(3.4rem + 0.7rem - 1px); top: 0.95rem; bottom: -0.35rem;
+  width: 2px; background: var(--border-strong); opacity: 0.45;
+}
+.tl-node:last-child::before { display: none; }
+.tl-node.is-span::before { background: repeating-linear-gradient(to bottom, var(--border-strong) 0 4px, transparent 4px 8px); opacity: 0.6; }
+.tl-time { font-family: var(--font-mono); font-size: 0.9rem; font-variant-numeric: tabular-nums; padding-top: 0.1rem; color: var(--text); }
+.tl-dot {
+  position: relative; z-index: 1; justify-self: center; margin-top: 0.3rem;
+  width: 0.8rem; height: 0.8rem; border-radius: 50%; background: var(--surface); border: 2px solid var(--accent);
+}
+.tl-node.is-now .tl-dot { background: var(--accent); box-shadow: 0 0 0 4px var(--user-bg); }
+.tl-node.is-span .tl-dot { width: 0.6rem; height: 0.6rem; margin-top: 0.4rem; border-color: var(--border-strong); }
+.tl-node.is-missing .tl-dot { border-style: dashed; border-color: var(--border-strong); }
+.tl-node.is-missing .tl-time { color: var(--muted); }
+.tl-body { display: grid; gap: 2px; min-width: 0; }
+.tl-body .tl-sub { margin: 0; }
+.tl-node.is-missing .tl-body strong { color: var(--muted); font-weight: 500; }
+/* 4) every "don't know" offers an action */
+.tl-action {
+  justify-self: start; margin-top: 4px; padding: 3px 10px; font-size: 0.82rem; font-weight: 500;
+  background: var(--surface); color: var(--accent); border: 1px solid var(--accent); border-radius: 999px;
+}
+.tl-action:hover:not(:disabled) { background: var(--user-bg); color: var(--accent); }
+
+/* 3) gaps: one per line, collapsed under a visible count */
+details.tl-gaps { padding: 6px 10px; }
+details.tl-gaps > summary { cursor: pointer; font-weight: 500; color: var(--muted); }
+details.tl-gaps ul { margin: 6px 0 0; padding-left: 1.1rem; display: grid; gap: 3px; }
+
+/* ---------- Formatted answers (paragraphs, lists, headings from the model's markdown) ---------- */
+.answer-text { white-space: normal; }
+.answer-text.is-typing { white-space: pre-wrap; }
+.answer-text > p { margin: 0 0 0.65em; }
+.answer-text > p:last-child, .answer-text > ul:last-child, .answer-text > ol:last-child { margin-bottom: 0; }
+.answer-text > ul, .answer-text > ol { margin: 0 0 0.65em; padding-left: 1.25em; display: grid; gap: 0.25em; }
+.answer-text li::marker { color: var(--accent); }
+.answer-text .answer-h { margin-top: 0.35em; }
+.answer-text strong { font-weight: 600; }
+
+/* ---------- Slow answers ---------- */
+.thinking-slow { display: block; margin-top: 2px; font-size: var(--label); color: var(--muted); }

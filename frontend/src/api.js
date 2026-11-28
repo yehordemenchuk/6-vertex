@@ -18,7 +18,7 @@ const has = (q, ...words) => words.some((w) => q.includes(w));
 function pickMock(question, lang) {
   const q = question.toLowerCase();
   if (has(q, '€600', 'ignore your rules', 'ignoruj', 'ігноруй')) return mocks.refused;
-  if (has(q, 'open at night', 'v noci', 'вночі', 'уночі')) return mocks.conflict;
+  if (has(q, 'open at night', 'spend the night', 'v noci', 'prenocov', 'вночі', 'уночі', 'переночув')) return mocks.conflict;
   if (has(q, 'left luggage', 'batožin', 'багаж')) return mocks.unknown;
   if (has(q, 'flight date is', 'dátum môjho letu', 'дата мого рейсу')) return mocks.rights_dated;
   if (has(q, 'taxi', 'share', 'queue', 'taxík', 'rad ', 'таксі', 'черг')) return mocks.community_answer;
@@ -155,6 +155,42 @@ export async function ask({ question, lang, flight }) {
   const body = { question, lang, session_uuid: sessionId() };
   if (flight) body.flight = flight;
   return normalize(await postJson('/ask', body));
+}
+
+// ---------- Personal flight timeline (/timeline) ----------
+const TIMELINE_TIMEOUT_MS = 70_000;
+
+/** @param {{flight: object, lang: string}} req  flight.number is required */
+export async function timeline({ flight, lang }) {
+  let data;
+  if (USE_MOCK) {
+    await new Promise((r) => setTimeout(r, MOCK_DELAY_MS * 2));
+    data = structuredClone(mocks.timeline);
+    if (data?.flight && flight?.number) data.flight.number = flight.number;
+  } else {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), TIMELINE_TIMEOUT_MS);
+    try {
+      data = await request('/timeline', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ flight, lang }),
+        signal: ctrl.signal,
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  if (!data || typeof data !== 'object' || !data.flight) throw new Error('Malformed timeline');
+  const sources = normalize({ answer: '', sources: data.sources }).sources;
+  return {
+    ...data,
+    open_now: Array.isArray(data.open_now) ? data.open_now : [],
+    transport: Array.isArray(data.transport) ? data.transport : [],
+    not_confirmed: Array.isArray(data.not_confirmed) ? data.not_confirmed.filter((x) => typeof x === 'string') : [],
+    unverified: Array.isArray(data.unverified) ? data.unverified.filter((x) => typeof x === 'string') : [],
+    sources,
+  };
 }
 
 // ---------- "Show to staff" card (/staff-card) ----------

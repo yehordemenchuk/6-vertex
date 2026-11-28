@@ -13,6 +13,7 @@ export default defineConfig({
       '/session': backend,
       '/community': backend,
       '/staff-card': backend,
+      '/timeline': backend,
     },
   },
 });

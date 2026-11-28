@@ -268,5 +268,108 @@
         }
       ]
     }
+  },
+  "timeline": {
+    "status": "answered",
+    "lang": "en",
+    "now_local": "2026-11-28T19:05",
+    "flight": {
+      "number": "W6 6158",
+      "from_iata": "KSC",
+      "to_iata": "LTN",
+      "from_city": "Košice",
+      "to_city": "London Luton",
+      "timezone": "Europe/Bratislava",
+      "departure_local": "2026-11-28T20:40",
+      "kind": "schedule",
+      "source_id": "1"
+    },
+    "minutes_to_departure": 95,
+    "phase": "before_departure",
+    "security_queue": {
+      "minutes": 25,
+      "age_minutes": 7,
+      "source_id": "3"
+    },
+    "gate": {
+      "be_at_gate_local": "20:10",
+      "gate_close_minutes": 30,
+      "source_id": "2"
+    },
+    "free_minutes": 40,
+    "open_now": [
+      {
+        "name": "Café after security",
+        "location": "airside",
+        "until_local": "20:00",
+        "source_id": "4"
+      }
+    ],
+    "transport": [
+      {
+        "mode": "Bus",
+        "line": "23",
+        "destination": "City centre",
+        "duration_minutes": 23,
+        "note": "",
+        "source_id": "5"
+      }
+    ],
+    "not_confirmed": [
+      "Gate number is not published yet."
+    ],
+    "unverified": [],
+    "sources": [
+      {
+        "id": "1",
+        "title": "Flight schedule — Košice Airport",
+        "url": "https://example.com/airport/flight-schedule",
+        "attribution": "Airport operator website",
+        "last_updated": "2026-11-28",
+        "confidence": "medium",
+        "authority": "official",
+        "kind": "operational"
+      },
+      {
+        "id": "2",
+        "title": "Airline — boarding and gate closing",
+        "url": "https://example.com/airline/boarding",
+        "attribution": "Airline website",
+        "last_updated": "2026-10-01",
+        "confidence": "high",
+        "authority": "official",
+        "kind": "operational"
+      },
+      {
+        "id": "3",
+        "title": "Passenger reports at KSC (unverified, posted by other passengers)",
+        "url": "http://localhost/community?airport=KSC",
+        "attribution": "Passenger reports (unverified)",
+        "last_updated": "2026-11-28",
+        "confidence": "low",
+        "authority": "secondary",
+        "kind": "general"
+      },
+      {
+        "id": "4",
+        "title": "Airport services — food and drink",
+        "url": "https://example.com/airport/services",
+        "attribution": "Airport operator website",
+        "last_updated": "2026-09-15",
+        "confidence": "high",
+        "authority": "official",
+        "kind": "operational"
+      },
+      {
+        "id": "5",
+        "title": "City transport — line 23 timetable",
+        "url": "https://example.com/transport/line-23",
+        "attribution": "City transport operator",
+        "last_updated": "2026-11-01",
+        "confidence": "high",
+        "authority": "official",
+        "kind": "operational"
+      }
+    ]
   }
 }

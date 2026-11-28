@@ -1,4 +1,5 @@
-import type { AskRequest, AskResponse, CommunityPost, StaffCardResponse } from './types';
+import type { AskRequest, AskResponse, CommunityPost, StaffCardResponse, TimelineResponse } from './types';
+export function timeline(req: { flight: object; lang: string }): Promise<TimelineResponse>;
 export function staffCard(req: { targetLang: string; lang: string; question?: string; flight?: object }): Promise<StaffCardResponse>;
 export const USE_MOCK: boolean;
 export const BACKEND: 'chat' | 'ask';
