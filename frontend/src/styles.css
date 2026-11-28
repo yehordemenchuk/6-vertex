@@ -719,3 +719,8 @@ button:disabled { background: var(--card); border-color: var(--border); color: v
 .obs-form textarea { min-height: calc(2 * 1.45em + 16px); } /* never collapses below 2 lines */
 /* only two templates: wrap instead of a scrollbar */
 .obs-templates { flex-wrap: wrap; overflow: visible; }
+
+/* Staff card: where the sentences come from */
+.staff-source { margin: 0; font-size: var(--label); color: var(--muted); }
+.staff-source.is-fallback { padding: 6px 10px; background: var(--card); border-left: 3px solid var(--border-strong); border-radius: 0 var(--r) var(--r) 0; }
+.staff-dialog .thinking { padding: 18px 0; justify-content: center; }
