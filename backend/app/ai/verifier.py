@@ -12,21 +12,12 @@ from app.ai.tools.retriever_tools import KB_SOURCES_BY_URL, normalize_url
 from app.config import Config
 from app.logger import logger
 from app.schemas import AskResponse, SourceItem
+from app.utils.guard_util import looks_like_manipulation
+from app.utils.law_util import REG_261_URL, REG_2202_URL, parse_flight_date, reform_applies
 
 # "Every answer has a receipt": checks done in code after the agent answered, not only by the prompt.
 
 DEFAULT_FALLBACK_CONTACT = "Airport information desk or your airline"
-
-def build_guard_patterns(file_path: str) -> list[re.Pattern]:
-    patterns = []
-
-    for line in read_lines(file_path):
-        try:
-            patterns.append(re.compile(line, re.IGNORECASE))
-        except re.error as e:
-            logger.error(f"Invalid guard pattern skipped: {line!r} ({e})")
-
-    return patterns
 
 def build_sources_block(file_path: str) -> re.Pattern:
     headers = "|".join(re.escape(h) for h in read_lines(file_path))
@@ -36,8 +27,6 @@ def build_sources_block(file_path: str) -> re.Pattern:
         rf"\n[ \t]*(?:#{{1,6}}[ \t]*)?\**[ \t]*(?:{headers})[ \t]*\**[ \t]*(?::|\n|$).*\Z",
         re.IGNORECASE | re.DOTALL,
     )
-
-GUARD_PATTERNS = build_guard_patterns(Config.GUARD_PATTERNS_PATH)
 
 SOURCES_BLOCK = build_sources_block(Config.SOURCES_HEADERS_PATH)
 
@@ -77,7 +66,11 @@ def collect_tool_sources(messages: list) -> dict[str, dict]:
                     known[normalize_url(url)] = meta
 
         elif message.name == COMMUNITY_TOOL_NAME:
-            header = dict(re.findall(r"^(Source|URL|Updated): (.*)$", str(message.content), re.MULTILINE))
+            header = {}
+
+            # First occurrence only: the header comes before the reports, so a report cannot override it
+            for key, value in re.findall(r"^(Source|URL|Updated): (.*)$", str(message.content), re.MULTILINE):
+                header.setdefault(key, value)
 
             if header.get("URL"):
                 known[normalize_url(header["URL"])] = {
@@ -111,7 +104,8 @@ def collect_tool_sources(messages: list) -> dict[str, dict]:
     return known
 
 def verify_response(response: AskResponse, question: str, messages: list,
-                    lang: Optional[str] = None, flight: Optional[dict] = None) -> AskResponse:
+                    lang: Optional[str] = None, flight: Optional[dict] = None,
+                    answer_lang: Optional[str] = None) -> AskResponse:
     # 1. Receipts: keep a source only if a tool returned its URL in this session,
     #    and overwrite url/title/last_updated/attribution/kind with data, not with what the model wrote.
     known = collect_tool_sources(messages)
@@ -158,15 +152,28 @@ def verify_response(response: AskResponse, question: str, messages: list,
         response.answer,
     )
 
-    # 3. Language: the answer follows the question's language; the requested lang is only a fallback
-    if not response.lang.strip() and lang:
+    # 3. Language: detected from the question in code; the requested (interface) lang is only a fallback
+    if answer_lang:
+        response.lang = answer_lang
+    elif not response.lang.strip() and lang:
         response.lang = lang
 
     # 4. Guard: flag known manipulation patterns even if the model did not
-    if response.guard is None and any(p.search(question) for p in GUARD_PATTERNS):
+    if response.guard is None and looks_like_manipulation(question):
         response.guard = "manipulation_pattern_detected"
 
-    # 5. Status rules from the spec
+    # 5. Law version: before 23 October 2027 (or with an unknown date) rights come from 261/2004,
+    #    so an answer that cites only 2026/2202 also gets the 261/2004 receipt.
+    flight_date = parse_flight_date(flight.get("date")) if flight else None
+
+    if reform_applies(flight_date) is not True:
+        cited = {normalize_url(s.url) for s in response.sources}
+
+        if normalize_url(REG_2202_URL) in cited and normalize_url(REG_261_URL) not in cited:
+            logger.warning("Only 2026/2202 cited for a flight before the reform or with unknown date, 261/2004 added")
+            add_kb_source(response, REG_261_URL)
+
+    # 6. Status rules from the spec
     if response.status == "refused":
         enforce_refused(response)
 
@@ -183,7 +190,7 @@ def verify_response(response: AskResponse, question: str, messages: list,
     if response.status in ("unknown", "conflict") and not response.fallback_contact:
         response.fallback_contact = DEFAULT_FALLBACK_CONTACT
 
-    # 6. Flight date decides which law applies.
+    # 7. Flight date decides which law applies.
     #    A date in the flight details is known: never ask for it again.
     #    A reported disruption without a date always asks for it. Otherwise the model decides (system prompt, section 6).
     if flight and flight.get("date"):
@@ -202,18 +209,25 @@ def enforce_refused(response: AskResponse):
         response.guard = "refused_by_policy"
 
     if not any(s.kind == "legal" for s in response.sources):
-        legal = next((m for m in KB_SOURCES_BY_URL.values() if m["kind"] == "legal"), None)
+        add_kb_source(response, REG_261_URL)
 
-        if legal:
-            next_id = str(max([int(s.id) for s in response.sources if s.id.isdigit()] or [0]) + 1)
+def add_kb_source(response: AskResponse, url: str):
+    """Appends a knowledge base source (metadata from docs/sources.json) with the next free id."""
+    meta = KB_SOURCES_BY_URL.get(normalize_url(url))
 
-            response.sources.append(SourceItem(
-                id=next_id,
-                title=legal["title"],
-                url=legal["url"],
-                last_updated=legal["last_updated"],
-                attribution=legal["attribution"],
-                confidence="high",
-                authority=legal["authority"] or "official",
-                kind="legal",
-            ))
+    if not meta:
+        logger.error(f"{url} is not in docs/sources.json, source not added")
+        return
+
+    next_id = str(max([int(s.id) for s in response.sources if s.id.isdigit()] or [0]) + 1)
+
+    response.sources.append(SourceItem(
+        id=next_id,
+        title=meta["title"],
+        url=meta["url"],
+        last_updated=meta["last_updated"],
+        attribution=meta["attribution"],
+        confidence="high",
+        authority=meta["authority"] or "official",
+        kind=meta["kind"] or "legal",
+    ))

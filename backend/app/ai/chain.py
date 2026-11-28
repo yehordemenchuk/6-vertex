@@ -18,6 +18,9 @@ from app.config import Config
 from app.exception.agent_exceptions import AgentError
 from app.logger import logger
 from app.schemas import MessageResponse, AskResponse
+from app.utils.language_util import detect_language
+from app.utils.law_util import applicable_law_line, parse_flight_date
+from app.utils.privacy_util import mask_pii
 
 SYSTEM_PROMPT = read_txt(Config.SYSTEM_PROMPT_PATH)
 
@@ -63,15 +66,21 @@ class Chain:
         )
 
     @staticmethod
-    def build_message(question: str, lang: Optional[str], flight: Optional[dict]) -> str:
+    def build_message(question: str, lang: Optional[str], flight: Optional[dict],
+                      answer_lang: Optional[str] = None) -> str:
         parts = [current_time_line()]
 
-        if lang:
-            # Only a hint: the answer follows the language of the question (system prompt, section 1)
+        if answer_lang:
+            # Detected from the question in code (app/utils/language_util.py): wins over the app language and the history
+            parts.append(f"Answer in language: {answer_lang}")
+        elif lang:
+            # Only a hint for questions too short to detect (system prompt, section 1)
             parts.append(f"Interface language: {lang}")
 
         if flight:
             parts.append(f"Flight details provided by the passenger: {json.dumps(flight, ensure_ascii=False)}")
+
+        parts.append(applicable_law_line(parse_flight_date(flight.get("date")) if flight else None))
 
         parts.append(question)
 
@@ -93,7 +102,9 @@ class Chain:
 
     def get_agent_response(self, question: str, session_uuid: str,
                            lang: Optional[str] = None, flight: Optional[dict] = None) -> AskResponse:
-        result = self.invoke_agent(self.build_message(question, lang, flight), session_uuid)
+        answer_lang = detect_language(question)
+
+        result = self.invoke_agent(self.build_message(question, lang, flight, answer_lang), session_uuid)
 
         response = result.get("structured_response")
 
@@ -108,14 +119,17 @@ class Chain:
         if response is None:
             raise AgentError("The assistant did not return a structured answer")
 
-        return verify_response(response, question, result["messages"], lang, flight)
+        return verify_response(response, question, result["messages"], lang, flight, answer_lang)
 
     @staticmethod
     def community_config() -> dict:
         return {"configurable": {"thread_id": Config.COMMUNITY_SESSION_UUID}}
 
     def add_community_post(self, text: str, airport: str, user_uuid: Optional[str] = None) -> dict:
-        """Appends a passenger report to the shared community thread without calling the model."""
+        """Appends a passenger report to the shared community thread without calling the model.
+        Contact details are masked and the text is kept on one line before saving."""
+        text = mask_pii(" ".join(text.split()))
+
         posted_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
 
         message = HumanMessage(
@@ -146,7 +160,10 @@ class Chain:
             if since and datetime.fromisoformat(meta.get("posted_at")) < since:
                 continue
 
-            posts.append({"text": message.content, "airport": meta.get("airport"), "posted_at": meta.get("posted_at")})
+            # Masked again on read: posts saved before masking existed are covered too
+            text = mask_pii(" ".join(str(message.content).split()))
+
+            posts.append({"text": text, "airport": meta.get("airport"), "posted_at": meta.get("posted_at")})
 
             if limit and len(posts) >= limit:
                 break
