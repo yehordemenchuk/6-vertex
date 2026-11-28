@@ -28,9 +28,11 @@ type Props = {
   onComplete?: () => void;
   // offered only on the latest answer: passenger supplies a fact the answer asked for
   onFlightDate?: (isoDate: string) => void;
+  // passenger-board receipts switch to the Observations tab
+  onOpenCommunity?: (airport: string) => void;
 };
 
-export function AnswerBubble({ response, lang, askedLang, onComplete, onFlightDate }: Props) {
+export function AnswerBubble({ response, lang, askedLang, onComplete, onFlightDate, onOpenCommunity }: Props) {
   const [typed, setTyped] = useState(false);
   const onDone = useCallback(() => setTyped(true), []);
   const [active, setActive] = useState<number | null>(null);
@@ -247,6 +249,7 @@ export function AnswerBubble({ response, lang, askedLang, onComplete, onFlightDa
                       domId={cardId(n)}
                       active={active === n}
                       onHover={fromCard}
+                      onOpenCommunity={onOpenCommunity}
                       cardRef={(el) => {
                         if (el) cards.current.set(n, el);
                         else cards.current.delete(n);
