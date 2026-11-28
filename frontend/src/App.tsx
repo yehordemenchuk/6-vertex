@@ -1,16 +1,31 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ask } from './api';
 import type { AskResponse } from './types';
-import { DEFAULT_LANG, t, type Lang } from './i18n';
+import { DEFAULT_LANG, LANGS, t, type Lang } from './i18n';
 import { AnswerBubble } from './components/AnswerBubble';
+import { LanguageSwitcher } from './components/LanguageSwitcher';
 
+// Each turn remembers the language it was asked in: switching language later
+// changes the UI chrome, never the answers already given.
+type TurnBase = { id: number; question: string; lang: Lang };
 type Turn =
-  | { id: number; question: string; state: 'loading' }
-  | { id: number; question: string; state: 'done'; response: AskResponse }
-  | { id: number; question: string; state: 'error' };
+  | (TurnBase & { state: 'loading' })
+  | (TurnBase & { state: 'done'; response: AskResponse })
+  | (TurnBase & { state: 'error' });
+
+const LANG_KEY = 'ask-airport-lang';
+function initialLang(): Lang {
+  try {
+    const saved = localStorage.getItem(LANG_KEY);
+    if (saved && (LANGS as readonly string[]).includes(saved)) return saved as Lang;
+  } catch {
+    /* storage blocked — fall through */
+  }
+  return DEFAULT_LANG;
+}
 
 export default function App() {
-  const [lang] = useState<Lang>(DEFAULT_LANG); // switcher arrives in P1
+  const [lang, setLang] = useState<Lang>(initialLang);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [draft, setDraft] = useState('');
   const nextId = useRef(1);
@@ -19,20 +34,26 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.lang = lang;
+    document.title = t(lang, 'appTitle');
+    try {
+      localStorage.setItem(LANG_KEY, lang);
+    } catch {
+      /* ignore */
+    }
   }, [lang]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [turns]);
 
-  async function run(id: number, question: string) {
+  async function run(base: TurnBase) {
     try {
-      const response = await ask({ question, lang });
-      setTurns((ts) => ts.map((x) => (x.id === id ? { id, question, state: 'done', response } : x)));
+      const response = await ask({ question: base.question, lang: base.lang });
+      setTurns((ts) => ts.map((x) => (x.id === base.id ? { ...base, state: 'done', response } : x)));
     } catch (err) {
       // A failed fetch is NOT "I don't know" — keep it visibly distinct.
       console.error(err);
-      setTurns((ts) => ts.map((x) => (x.id === id ? { id, question, state: 'error' } : x)));
+      setTurns((ts) => ts.map((x) => (x.id === base.id ? { ...base, state: 'error' } : x)));
     }
   }
 
@@ -40,28 +61,35 @@ export default function App() {
     e.preventDefault();
     const question = draft.trim();
     if (!question || busy) return;
-    const id = nextId.current++;
-    setTurns((ts) => [...ts, { id, question, state: 'loading' }]);
+    const base: TurnBase = { id: nextId.current++, question, lang };
+    setTurns((ts) => [...ts, { ...base, state: 'loading' }]);
     setDraft('');
-    void run(id, question);
+    void run(base);
   }
 
-  function retry(id: number, question: string) {
-    setTurns((ts) => ts.map((x) => (x.id === id ? { id, question, state: 'loading' } : x)));
-    void run(id, question);
+  function retry(turn: Turn) {
+    const base: TurnBase = { id: turn.id, question: turn.question, lang: turn.lang };
+    setTurns((ts) => ts.map((x) => (x.id === turn.id ? { ...base, state: 'loading' } : x)));
+    void run(base);
   }
 
   return (
-    <div className="app">
+    <>
       <a className="skip-link" href="#question">
         {t(lang, 'inputLabel')}
       </a>
 
       <header className="app-header">
-        <h1>{t(lang, 'appTitle')}</h1>
-        <p className="tagline">{t(lang, 'tagline')}</p>
+        <div className="app-header-inner">
+          <div className="brand">
+            <h1>{t(lang, 'appTitle')}</h1>
+            <p className="tagline">{t(lang, 'tagline')}</p>
+          </div>
+          <LanguageSwitcher lang={lang} onChange={setLang} />
+        </div>
       </header>
 
+    <div className="app">
       <main className="chat">
         <h2 className="sr-only">{t(lang, 'conversation')}</h2>
         {turns.length === 0 && <p className="empty">{t(lang, 'empty')}</p>}
@@ -72,20 +100,20 @@ export default function App() {
             <li key={turn.id} className="turn">
               <div className="msg msg-user">
                 <span className="sr-only">{t(lang, 'you')}: </span>
-                {turn.question}
+                <span lang={turn.lang}>{turn.question}</span>
               </div>
 
               <div className="msg msg-bot" aria-busy={turn.state === 'loading'}>
                 <span className="sr-only">{t(lang, 'assistant')}: </span>
                 {turn.state === 'loading' && <p className="thinking">{t(lang, 'thinking')}</p>}
-                {turn.state === 'done' && <AnswerBubble response={turn.response} lang={lang} />}
+                {turn.state === 'done' && <AnswerBubble response={turn.response} lang={lang} askedLang={turn.lang} />}
                 {turn.state === 'error' && (
                   <div className="net-error" role="alert">
                     <p>
                       <span aria-hidden="true">⚡ </span>
                       {t(lang, 'networkError')}
                     </p>
-                    <button type="button" onClick={() => retry(turn.id, turn.question)}>
+                    <button type="button" onClick={() => retry(turn)}>
                       {t(lang, 'retry')}
                     </button>
                   </div>
@@ -117,5 +145,6 @@ export default function App() {
         </form>
       </footer>
     </div>
+    </>
   );
 }

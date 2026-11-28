@@ -4,12 +4,13 @@ import { SourceCard } from './SourceCard';
 
 // The answer and its sources are one unit: never rendered apart,
 // sources always visible (no accordion).
-export function AnswerBubble({ response, lang }: { response: AskResponse; lang: Lang }) {
+// `lang` = current UI language (labels); `askedLang` = language the question was asked in.
+export function AnswerBubble({ response, lang, askedLang }: { response: AskResponse; lang: Lang; askedLang: Lang }) {
   const sources = Array.isArray(response.sources) ? response.sources : [];
   return (
     <div className="answer">
       {/* `answer` is rendered verbatim — never translated or reworded client-side. */}
-      <p className="answer-text" lang={response.lang ?? lang}>
+      <p className="answer-text" lang={response.lang ?? askedLang}>
         {response.answer}
       </p>
 
@@ -25,7 +26,7 @@ export function AnswerBubble({ response, lang }: { response: AskResponse; lang: 
         ) : (
           <div className="source-list">
             {sources.map((s, i) => (
-              <SourceCard key={s.id ?? i} source={s} lang={lang} />
+              <SourceCard key={s.id ?? i} source={s} index={i} lang={lang} />
             ))}
           </div>
         )}

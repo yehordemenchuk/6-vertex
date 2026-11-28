@@ -19,6 +19,7 @@ function pickMock(question, lang) {
   if (q.includes('open at night')) return mocks.conflict;
   if (q.includes('left luggage')) return mocks.unknown;
   if (lang === 'sk') return mocks.answered_sk;
+  if (lang === 'uk') return mocks.answered_uk;
   if (q.includes('pharmacy')) return mocks.answered;
   return mocks.unknown;
 }

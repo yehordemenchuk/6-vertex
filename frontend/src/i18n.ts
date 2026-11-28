@@ -1,10 +1,17 @@
 // All UI strings live here — EN + SK + UK. No hardcoded text in components.
-// (The language switcher is P1; for now the UI runs in DEFAULT_LANG.)
 export const LANGS = ['en', 'sk', 'uk'] as const;
 export type Lang = (typeof LANGS)[number];
 export const DEFAULT_LANG: Lang = 'en';
 
+// Endonyms: each language is named in itself, whatever the current UI language.
+export const LANG_NAMES: Record<Lang, string> = {
+  en: 'English',
+  sk: 'Slovenčina',
+  uk: 'Українська',
+};
+
 const en = {
+  languageLabel: 'Language',
   appTitle: 'Ask the Airport',
   tagline: 'Every answer has a receipt.',
   inputLabel: 'Your question',
@@ -34,6 +41,7 @@ const en = {
 type Dict = typeof en;
 
 const sk: Dict = {
+  languageLabel: 'Jazyk',
   appTitle: 'Opýtaj sa letiska',
   tagline: 'Každá odpoveď má svoj doklad.',
   inputLabel: 'Vaša otázka',
@@ -62,6 +70,7 @@ const sk: Dict = {
 };
 
 const uk: Dict = {
+  languageLabel: 'Мова',
   appTitle: 'Запитай аеропорт',
   tagline: 'Кожна відповідь має підтвердження.',
   inputLabel: 'Ваше запитання',

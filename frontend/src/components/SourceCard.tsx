@@ -25,13 +25,23 @@ function formatDate(iso: string | undefined, lang: Lang): string | null {
   return new Intl.DateTimeFormat(lang, { year: 'numeric', month: 'short', day: 'numeric' }).format(d);
 }
 
-export function SourceCard({ source, lang }: { source: Source; lang: Lang }) {
+// The receipt number must match the inline citation [n] in the answer text.
+// Backend ids end in that number (chat adapter: "src-1", mocks: "1"); otherwise use list order.
+function citationNumber(id: string | undefined, index: number): number {
+  const m = id?.match(/(\d+)$/);
+  return m ? Number(m[1]) : index + 1;
+}
+
+export function SourceCard({ source, index, lang }: { source: Source; index: number; lang: Lang }) {
   const href = safeUrl(source.url);
   const conf = source.confidence ? CONFIDENCE[source.confidence] : undefined;
   const date = formatDate(source.last_updated, lang);
 
   return (
-    <article className="source-card">
+    <article className={`source-card${source.authority === 'official' ? ' is-official' : ''}`}>
+      <span className="source-no" aria-hidden="true">
+        [{citationNumber(source.id, index)}]
+      </span>
       <header className="source-head">
         <h4 className="source-title">
           {href ? (
