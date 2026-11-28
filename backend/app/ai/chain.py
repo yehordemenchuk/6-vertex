@@ -5,10 +5,10 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from langchain.agents import create_agent
 from langchain.agents.structured_output import ToolStrategy
-from langchain_openai import ChatOpenAI
 from langgraph.checkpoint.sqlite import SqliteSaver
 
 from app.ai.misc import read_txt
+from app.ai.models_integration import AutoToolChoiceChatOpenAI
 from app.ai.tools import search_in_internet, get_current_time
 from app.ai.tools.retriever_tools import retriever_tool
 from app.ai.verifier import verify_response
@@ -37,7 +37,10 @@ llm_kwargs = dict(
 if Config.REASONING_EFFORT:
     llm_kwargs["reasoning_effort"] = Config.REASONING_EFFORT
 
-llm = ChatOpenAI(**llm_kwargs)
+llm = AutoToolChoiceChatOpenAI(**llm_kwargs)
+
+# Sent once in the same session if the model answered with plain text instead of the AskResponse tool
+FINALIZE_MESSAGE = "Return your final answer now by calling the AskResponse tool. Do not answer with plain text."
 
 def current_time_line() -> str:
     """Current time set by code for every request, so the model never depends on remembering get_current_time."""
@@ -75,11 +78,10 @@ class Chain:
 
         return "\n\n".join(parts)
 
-    def get_agent_response(self, question: str, session_uuid: str,
-                           lang: Optional[str] = None, flight: Optional[dict] = None) -> AskResponse:
-        result = self.agent.invoke({
+    def invoke_agent(self, content: str, session_uuid: str) -> dict:
+        return self.agent.invoke({
                 "messages": [
-                    {"role": "user", "content": self.build_message(question, lang, flight)}
+                    {"role": "user", "content": content}
                 ]
             },
             config={
@@ -90,7 +92,19 @@ class Chain:
             }
         )
 
+    def get_agent_response(self, question: str, session_uuid: str,
+                           lang: Optional[str] = None, flight: Optional[dict] = None) -> AskResponse:
+        result = self.invoke_agent(self.build_message(question, lang, flight), session_uuid)
+
         response = result.get("structured_response")
+
+        if response is None:
+            # tool_choice is "auto", so the model may finish with plain text: ask once more in the same session
+            logger.warning("No structured answer, asking the model to return it via the AskResponse tool")
+
+            result = self.invoke_agent(FINALIZE_MESSAGE, session_uuid)
+
+            response = result.get("structured_response")
 
         if response is None:
             raise AgentError("The assistant did not return a structured answer")
