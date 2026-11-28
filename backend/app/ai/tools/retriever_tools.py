@@ -1,4 +1,4 @@
-from langchain_classic.vectorstores import faiss
+import faiss
 from langchain_community.docstore import InMemoryDocstore
 from langchain_core.tools import create_retriever_tool
 
@@ -53,7 +53,7 @@ class RetrieverUtil:
         loader = (PyPDFLoader(file_path) if file.endswith(".pdf") else (TextLoader(file_path)
                                                                         if file.endswith(".txt") else None))
         if not loader:
-            return
+            return []
 
         docs = loader.load()
 
