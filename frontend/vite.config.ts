@@ -12,6 +12,7 @@ export default defineConfig({
       '/chat': backend,
       '/session': backend,
       '/community': backend,
+      '/staff-card': backend,
     },
   },
 });

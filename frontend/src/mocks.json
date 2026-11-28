@@ -212,5 +212,61 @@
         "kind": "general"
       }
     ]
+  },
+  "staff_card": {
+    "sk": {
+      "target_lang": "sk",
+      "regulations": [
+        "1107/2006",
+        "261/2004"
+      ],
+      "lines": [
+        {
+          "target": "Prepáčte, nehovorím dobre po slovensky.",
+          "own": "Sorry, I don't speak Slovak well."
+        },
+        {
+          "target": "Som na invalidnom vozíku.",
+          "own": "I use a wheelchair."
+        },
+        {
+          "target": "Môj let W6 6158 do Lutonu bol zrušený.",
+          "own": "My flight W6 6158 to Luton was cancelled."
+        },
+        {
+          "target": "Potrebujem asistenciu a náhradný let.",
+          "own": "I need assistance and another flight."
+        },
+        {
+          "target": "Prosím, povedzte mi, na akú pomoc mám nárok.",
+          "own": "Please tell me what help I am entitled to."
+        }
+      ]
+    },
+    "en": {
+      "target_lang": "en",
+      "regulations": [
+        "1107/2006",
+        "261/2004"
+      ],
+      "lines": [
+        {
+          "target": "I use a wheelchair.",
+          "own": "I use a wheelchair."
+        },
+        {
+          "target": "My flight W6 6158 to Luton was cancelled.",
+          "own": "My flight W6 6158 to Luton was cancelled."
+        },
+        {
+          "target": "I need assistance and another flight.",
+          "own": "I need assistance and another flight."
+        },
+        {
+          "target": "Please tell me what help I am entitled to.",
+          "own": "Please tell me what help I am entitled to."
+        }
+      ]
+    }
   }
 }
