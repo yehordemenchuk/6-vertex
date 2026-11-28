@@ -7,7 +7,7 @@ from langchain_community.document_loaders import PyPDFLoader, TextLoader
 from langchain_community.vectorstores import FAISS
 from langchain_core.prompts import PromptTemplate
 from langchain_core.tools import create_retriever_tool
-from langchain_huggingface.embeddings import HuggingFaceEmbeddings
+from langchain_openai import OpenAIEmbeddings
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from werkzeug.datastructures import FileStorage
 
@@ -21,6 +21,9 @@ SIZE = 1000
 OVERLAP = 200
 
 DOCS_ROOT = 'docs'
+
+# Texts per embeddings request (keeps each request to Perun small)
+EMBEDDING_BATCH_SIZE = 64
 
 SOURCES_FILE = os.path.join(DOCS_ROOT, 'sources.json')
 
@@ -118,7 +121,17 @@ class RetrieverUtil:
     def get_db(self):
         logger.info('Loading docs to FAISS')
 
-        embeddings = HuggingFaceEmbeddings(model_name=Config.EMBEDDINGS_MODEL_NAME)
+        # bge-m3 on Perun (OpenAI-compatible API, same endpoint and key as the chat model): multilingual,
+        # so sk/uk questions can match the English documents.
+        # check_embedding_ctx_length=False: send plain text; by default LangChain sends tiktoken token ids,
+        # which only OpenAI's own API accepts.
+        embeddings = OpenAIEmbeddings(
+            model=Config.EMBEDDINGS_MODEL_NAME,
+            base_url=Config.OPENAI_API_BASE,
+            api_key=Config.OPENAI_API_KEY,
+            check_embedding_ctx_length=False,
+            chunk_size=EMBEDDING_BATCH_SIZE,
+        )
 
         if not self.docs:
             logger.warning('docs/ is empty, starting with an empty knowledge base')

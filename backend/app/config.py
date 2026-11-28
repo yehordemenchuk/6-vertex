@@ -33,7 +33,7 @@ class Config:
 
     REST_ADDRESS = os.getenv("REST_ADDRESS", "http://localhost")
     EMBEDDINGS_MODEL_NAME = os.getenv(
-        "EMBEDDINGS_MODEL_NAME", "all-MiniLM-L6-v2"
+        "EMBEDDINGS_MODEL_NAME", "bge-m3"
     )
 
     TAVILY_API_KEY = os.getenv("TAVILY_API_KEY")
