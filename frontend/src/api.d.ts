@@ -1,5 +1,5 @@
 import type { AskRequest, AskResponse, CommunityPost, StaffCardResponse } from './types';
-export function staffCard(req: { targetLang: string; lang: string; flight?: object }): Promise<StaffCardResponse>;
+export function staffCard(req: { targetLang: string; lang: string; question?: string; flight?: object }): Promise<StaffCardResponse>;
 export const USE_MOCK: boolean;
 export const BACKEND: 'chat' | 'ask';
 export const AIRPORT_RE: RegExp;

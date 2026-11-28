@@ -104,14 +104,15 @@ export function StaffCard({ lang, question, response, flight, onClose }: Props) 
     let current = true;
     setMode('loading');
     setShowing(false);
-    staffCard({ targetLang: target, lang, flight })
+    staffCard({ targetLang: target, lang, question, flight })
       .then((card) => {
         if (!current) return;
         const lines = card.lines.filter((l) => !MONEY_RE.test(l.target) && !MONEY_RE.test(l.own));
         if (!lines.length) throw new Error('No usable lines');
         const next = lines.map((l, i) => ({ id: `chat-${i}`, target: l.target, own: l.own }));
         setItems(next);
-        setRegs(card.regulations);
+        // Only regulations this answer actually cited: the backend may know more from the whole session.
+        setRegs(card.regulations.filter((r) => answerRegs.includes(r)));
         setSelected(new Set(next.map((x) => x.id)));
         setMode('chat');
       })

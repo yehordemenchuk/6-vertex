@@ -24,7 +24,7 @@ export function MobilePreview({ lang, onExit }: { lang: Lang; onExit: () => void
         </button>
       </div>
       <div className="mobile-phone">
-        <iframe src={src} title={t(lang, 'mobileFrameTitle')} width={PHONE.w} height={PHONE.h} />
+        <iframe src={src} title={t(lang, 'mobileFrameTitle')} width={PHONE.w} height={PHONE.h} allow="microphone" />
       </div>
     </div>
   );

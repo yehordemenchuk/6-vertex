@@ -13,6 +13,7 @@ import { KioskIdleDialog } from './components/KioskIdleDialog';
 import { FRAME_PARAM, MobilePreview } from './components/MobilePreview';
 import { StaffCard } from './components/StaffCard';
 import { ExampleCards } from './components/ExampleCards';
+import { VoiceButton } from './components/VoiceButton';
 
 // Each turn remembers the language it was asked in and the flight details sent
 // with it: switching language later changes the UI chrome, never past answers.
@@ -88,6 +89,7 @@ export default function App() {
   const flightPayload = useMemo(() => toPayload(flight), [flight]);
   const nextId = useRef(1);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const questionRef = useRef<HTMLInputElement>(null);
   const turnEls = useRef(new Map<number, HTMLLIElement>());
   const busy = turns.some((x) => x.state === 'loading');
   const [tab, setTab] = useState<Tab>('chat');
@@ -419,12 +421,21 @@ export default function App() {
             </label>
             <input
               id="question"
+              ref={questionRef}
               type="text"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               placeholder={t(lang, 'inputPlaceholder')}
               autoComplete="off"
               maxLength={1000}
+            />
+            {/* Speech → text in the field; the passenger checks it and presses Ask. */}
+            <VoiceButton
+              lang={lang}
+              disabled={busy}
+              draft={draft}
+              onText={setDraft}
+              onDone={() => questionRef.current?.focus()}
             />
             <button type="submit" disabled={busy || !draft.trim()}>
               {t(lang, 'send')}
