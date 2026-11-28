@@ -124,6 +124,20 @@ const en = {
   obsFeed: 'Reports',
   unverifiedBadge: 'Unverified · from passengers',
   obsOpen: 'Open passenger reports',
+  // kiosk mode
+  kioskOn: 'Kiosk',
+  kioskOnHint: 'Kiosk mode: full screen, large buttons, starts over when idle',
+  kioskExit: 'Exit kiosk',
+  kioskStartOver: 'Start over',
+  kioskIdleTitle: 'Are you still there?',
+  kioskIdleBody: 'For your privacy, this screen starts over in {s} s.',
+  kioskContinue: 'Continue',
+  // mobile preview
+  mobileOn: 'Mobile',
+  mobileOnHint: 'Preview the phone layout',
+  mobileExit: 'Exit phone preview',
+  mobileLabel: 'Phone preview · {w} × {h}',
+  mobileFrameTitle: 'Ask the Airport on a phone',
 };
 type Dict = typeof en;
 
@@ -234,6 +248,18 @@ const sk: Dict = {
   obsFeed: 'Hlásenia',
   unverifiedBadge: 'Neoverené · od cestujúcich',
   obsOpen: 'Otvoriť hlásenia cestujúcich',
+  kioskOn: 'Kiosk',
+  kioskOnHint: 'Režim kiosku: celá obrazovka, veľké tlačidlá, pri nečinnosti začne odznova',
+  kioskExit: 'Ukončiť kiosk',
+  kioskStartOver: 'Začať odznova',
+  kioskIdleTitle: 'Ste ešte tu?',
+  kioskIdleBody: 'Kvôli vášmu súkromiu sa obrazovka o {s} s vymaže.',
+  kioskContinue: 'Pokračovať',
+  mobileOn: 'Mobil',
+  mobileOnHint: 'Náhľad rozloženia na telefóne',
+  mobileExit: 'Ukončiť náhľad telefónu',
+  mobileLabel: 'Náhľad telefónu · {w} × {h}',
+  mobileFrameTitle: 'Opýtaj sa letiska na telefóne',
 };
 
 const uk: Dict = {
@@ -343,6 +369,18 @@ const uk: Dict = {
   obsFeed: 'Повідомлення',
   unverifiedBadge: 'Неперевірено · від пасажирів',
   obsOpen: 'Відкрити повідомлення пасажирів',
+  kioskOn: 'Кіоск',
+  kioskOnHint: 'Режим кіоску: на весь екран, великі кнопки, починає заново при бездіяльності',
+  kioskExit: 'Вийти з кіоску',
+  kioskStartOver: 'Почати заново',
+  kioskIdleTitle: 'Ви ще тут?',
+  kioskIdleBody: 'Для вашої приватності екран буде очищено через {s} с.',
+  kioskContinue: 'Продовжити',
+  mobileOn: 'Мобільний',
+  mobileOnHint: 'Перегляд вигляду на телефоні',
+  mobileExit: 'Вийти з перегляду телефону',
+  mobileLabel: 'Перегляд телефону · {w} × {h}',
+  mobileFrameTitle: 'Запитай аеропорт на телефоні',
 };
 
 export const dict: Record<Lang, Dict> = { en, sk, uk };

@@ -6,6 +6,7 @@ export class ApiError extends Error {
   status: number;
 }
 export function userId(): string;
+export function resetSession(): void;
 export function ask(req: AskRequest): Promise<AskResponse>;
 export function getCommunity(airport: string, limit?: number): Promise<CommunityPost[]>;
 export function postCommunity(post: { text: string; airport: string }): Promise<CommunityPost>;

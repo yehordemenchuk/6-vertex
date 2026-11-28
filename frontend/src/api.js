@@ -49,6 +49,17 @@ function sessionId() {
   }
 }
 
+// Kiosk "start over": the next passenger gets a fresh chat session (no shared memory).
+export function resetSession() {
+  const id = newSessionId();
+  try {
+    sessionStorage.setItem(SESSION_KEY, id);
+  } catch {
+    sessionId.fallback = id;
+  }
+  sessionRegistered = false;
+}
+
 // One anonymous id per browser (not per tab), never shown to the user.
 const USER_KEY = 'ask-airport-user';
 export function userId() {
