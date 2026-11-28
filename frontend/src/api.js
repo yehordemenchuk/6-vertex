@@ -2,7 +2,7 @@ import mocks from './mocks.json';
 import { fromChatResponse } from './chatAdapter';
 
 // Flip to false at integration. This is the only change needed.
-export const USE_MOCK = true;
+export const USE_MOCK = false;
 
 // Which real backend to call when USE_MOCK = false:
 //   'ask'  — agreed contract: POST /ask { question, lang, flight?, session_uuid } -> AskResponse
