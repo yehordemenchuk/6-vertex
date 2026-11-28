@@ -12,6 +12,7 @@ from app.ai.misc import setup_tracer
 from app.config import Config
 from app.persist.database import Base, engine, migrate_chat_sessions
 from app.router.chat_router import chat_router, ask_router
+from app.router.community_router import community_router
 from app.router.session_router import session_router
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -51,6 +52,7 @@ def build_app(title: str):
     app.include_router(chat_router)
     app.include_router(ask_router)
     app.include_router(session_router)
+    app.include_router(community_router)
 
     app.add_exception_handler(StarletteHTTPException, http_exception_handler)
     app.add_exception_handler(RequestValidationError, validation_exception_handler)

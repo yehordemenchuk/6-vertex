@@ -20,15 +20,15 @@ def get_db():
         db.close()
 
 def migrate_chat_sessions():
-    """Old schema linked sessions to the removed users table (user_id int).
-    Those rows cannot be mapped to a user_uuid, so the old table is dropped and recreated by create_all."""
+    """Old schemas: sessions linked to the removed users table (user_id int), or user_uuid NOT NULL.
+    SQLite cannot change a column in place, so the old table is dropped and recreated by create_all."""
     inspector = inspect(engine)
 
     if not inspector.has_table("chat_sessions"):
         return
 
-    columns = {column["name"] for column in inspector.get_columns("chat_sessions")}
+    columns = {column["name"]: column for column in inspector.get_columns("chat_sessions")}
 
-    if "user_uuid" not in columns:
+    if "user_uuid" not in columns or not columns["user_uuid"]["nullable"]:
         with engine.begin() as connection:
             connection.execute(text("DROP TABLE chat_sessions"))

@@ -16,6 +16,11 @@ ask_router = APIRouter(tags=["Ask"])
 
 executor = ThreadPoolExecutor(max_workers=8)
 
+def reject_community_session(session_uuid: str):
+    # The community thread only holds passenger reports; the agent must never run in it
+    if session_uuid == Config.COMMUNITY_SESSION_UUID:
+        raise HTTPException(status_code=400, detail="This session id is reserved for passenger reports")
+
 def run_with_timeout(func, *args):
     future = executor.submit(func, *args)
 
@@ -37,6 +42,8 @@ def run_with_timeout(func, *args):
 @chat_router.post("/", response_model=AskResponse, response_model_exclude_none=True, status_code=200)
 def get_chat_response(chat_question_request: ChatQuestionRequest,
                       chain: Chain = Depends(get_chain)):
+    reject_community_session(chat_question_request.session_uuid)
+
     return run_with_timeout(chain.get_agent_response,
                             chat_question_request.question,
                             chat_question_request.session_uuid)
@@ -44,6 +51,8 @@ def get_chat_response(chat_question_request: ChatQuestionRequest,
 @chat_router.get("/{session_uuid}", response_model=list[MessageResponse],
                   status_code=200)
 def get_messages_history(session_uuid: str, chain: Chain = Depends(get_chain)):
+    reject_community_session(session_uuid)
+
     return chain.get_messages_for_session(session_uuid)
 
 # Mandatory hackathon contract: POST /ask {question, lang, flight?}
@@ -52,6 +61,8 @@ def ask(ask_request: AskRequest, chain: Chain = Depends(get_chain)):
     flight = ask_request.flight.model_dump(by_alias=True, exclude_none=True) if ask_request.flight else None
 
     session_uuid = ask_request.session_uuid or uuid.uuid4().hex[:20]
+
+    reject_community_session(session_uuid)
 
     return run_with_timeout(chain.get_agent_response,
                             ask_request.question,

@@ -3,6 +3,7 @@ from typing import List
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from app.config import Config
 from app.persist.database import get_db
 from app.persist.models import ChatSession
 from app.schemas import ChatSessionResponse, ChatSessionRequest
@@ -11,6 +12,9 @@ session_router = APIRouter(prefix="/session",tags=["Chat"])
 
 @session_router.post("/", response_model=ChatSessionResponse, status_code=201)
 def create_session(chat_request: ChatSessionRequest, db: Session = Depends(get_db)):
+    if chat_request.session_uuid == Config.COMMUNITY_SESSION_UUID:
+        raise HTTPException(status_code=400, detail="This session id is reserved for passenger reports")
+
     session = db.query(ChatSession).filter(ChatSession.session_uuid == chat_request.session_uuid).first()
 
     if session:

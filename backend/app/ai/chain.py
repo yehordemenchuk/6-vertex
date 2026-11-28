@@ -1,14 +1,17 @@
 import json
-from datetime import datetime, timezone
+import threading
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from langchain.agents import create_agent
 from langchain.agents.structured_output import ToolStrategy
+from langchain_core.messages import HumanMessage
 from langgraph.checkpoint.sqlite import SqliteSaver
 
 from app.ai.misc import read_txt
 from app.ai.models_integration import AutoToolChoiceChatOpenAI
 from app.ai.tools import search_in_internet, get_current_time
+from app.ai.tools.community_tools import build_community_tool
 from app.ai.tools.retriever_tools import retriever_tool
 from app.ai.verifier import verify_response
 from app.config import Config
@@ -48,9 +51,12 @@ def current_time_line() -> str:
 
 class Chain:
     def __init__(self, checkpointer: SqliteSaver):
+        # Serializes writes to the shared community thread (read-modify-write of one checkpoint)
+        self.community_lock = threading.Lock()
+
         self.agent = create_agent(
             model=llm,
-            tools=tools,
+            tools=tools + [build_community_tool(self.get_community_posts)],
             system_prompt=SYSTEM_PROMPT,
             checkpointer=checkpointer,
             response_format=ToolStrategy(AskResponse),
@@ -102,6 +108,49 @@ class Chain:
             raise AgentError("The assistant did not return a structured answer")
 
         return verify_response(response, question, result["messages"], lang, flight)
+
+    @staticmethod
+    def community_config() -> dict:
+        return {"configurable": {"thread_id": Config.COMMUNITY_SESSION_UUID}}
+
+    def add_community_post(self, text: str, airport: str, user_uuid: Optional[str] = None) -> dict:
+        """Appends a passenger report to the shared community thread without calling the model."""
+        posted_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+        message = HumanMessage(
+            content=text,
+            additional_kwargs={"airport": airport, "posted_at": posted_at, "user_uuid": user_uuid},
+        )
+
+        with self.community_lock:
+            self.agent.update_state(self.community_config(), {"messages": [message]})
+
+        return {"text": text, "airport": airport, "posted_at": posted_at}
+
+    def get_community_posts(self, airport: Optional[str] = None, max_age_hours: Optional[int] = None,
+                            limit: Optional[int] = None) -> list[dict]:
+        """Community posts, newest first. user_uuid is never returned."""
+        messages = self.agent.get_state(self.community_config()).values.get("messages", [])
+
+        since = datetime.now(timezone.utc) - timedelta(hours=max_age_hours) if max_age_hours else None
+
+        posts = []
+
+        for message in reversed(messages):
+            meta = message.additional_kwargs or {}
+
+            if airport and meta.get("airport") != airport:
+                continue
+
+            if since and datetime.fromisoformat(meta.get("posted_at")) < since:
+                continue
+
+            posts.append({"text": message.content, "airport": meta.get("airport"), "posted_at": meta.get("posted_at")})
+
+            if limit and len(posts) >= limit:
+                break
+
+        return posts
 
     def get_messages_for_session(self, session_uuid: str) -> list[MessageResponse]:
         config = {

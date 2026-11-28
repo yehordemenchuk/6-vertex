@@ -7,6 +7,7 @@ from langchain_core.messages import ToolMessage
 
 from app.ai.misc import read_lines
 from app.ai.tools import parse_tool_json
+from app.ai.tools.community_tools import COMMUNITY_TOOL_NAME
 from app.ai.tools.retriever_tools import KB_SOURCES_BY_URL, normalize_url
 from app.config import Config
 from app.logger import logger
@@ -74,6 +75,19 @@ def collect_tool_sources(messages: list) -> dict[str, dict]:
 
                 if meta:
                     known[normalize_url(url)] = meta
+
+        elif message.name == COMMUNITY_TOOL_NAME:
+            header = dict(re.findall(r"^(Source|URL|Updated): (.*)$", str(message.content), re.MULTILINE))
+
+            if header.get("URL"):
+                known[normalize_url(header["URL"])] = {
+                    "title": header.get("Source", "Passenger reports"),
+                    "url": header["URL"],
+                    "last_updated": header.get("Updated", ""),
+                    "attribution": "Passenger reports (unverified)",
+                    "authority": "secondary",
+                    "kind": "general",
+                }
 
         elif message.name == "search_in_internet":
             for result in parse_tool_json(message.content).get("results", []):

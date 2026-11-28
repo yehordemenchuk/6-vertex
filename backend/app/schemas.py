@@ -9,12 +9,12 @@ class ChatQuestionRequest(BaseModel):
 
 class ChatSessionRequest(BaseModel):
     session_uuid: str = Field(min_length=1, max_length=36)
-    user_uuid: str = Field(min_length=1, max_length=64)
+    user_uuid: Optional[str] = Field(default=None, min_length=1, max_length=64)
 
 class ChatSessionResponse(BaseModel):
     id: int
     session_uuid: str
-    user_uuid: str
+    user_uuid: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -62,3 +62,14 @@ class AskResponse(BaseModel):
     coverage: Optional[Literal["good", "partial", "none"]] = Field(default=None, description="How well the sources cover this question for this airport")
     coverage_note: Optional[str] = Field(default=None, description="What exactly is not covered, if coverage is partial or none")
     ask_for: Optional[list[Literal["flight_date"]]] = Field(default=None, description="['flight_date'] if the flight date is needed to answer precisely")
+
+class CommunityPostRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=500)
+    # 3-letter IATA code, e.g. "KSC"
+    airport: str = Field(pattern=r"^[A-Za-z]{3}$")
+    user_uuid: Optional[str] = Field(default=None, min_length=1, max_length=64)
+
+class CommunityPostResponse(BaseModel):
+    text: str
+    airport: str
+    posted_at: str

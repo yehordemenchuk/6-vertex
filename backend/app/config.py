@@ -38,6 +38,12 @@ class Config:
 
     UUID = os.getenv("UUID", "123")
 
+    # Shared checkpointer thread for passenger reports (queues, taxi sharing, ...)
+    COMMUNITY_SESSION_UUID = os.getenv("COMMUNITY_SESSION_UUID", "123")
+    # The agent only sees recent reports: queues and rides get outdated fast
+    COMMUNITY_MAX_AGE_HOURS = int(os.getenv("COMMUNITY_MAX_AGE_HOURS", "24"))
+    COMMUNITY_MAX_POSTS = int(os.getenv("COMMUNITY_MAX_POSTS", "50"))
+
     SYSTEM_PROMPT_PATH = os.path.join("prompt", "system_prompt.txt")
 
     GUARD_PATTERNS_PATH = os.path.join("prompt", "guard_patterns.txt")
