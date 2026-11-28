@@ -19,7 +19,17 @@ def reform_applies(flight_date: Optional[date]) -> Optional[bool]:
     """True/False for a known flight date, None if the date is unknown."""
     return None if flight_date is None else flight_date >= REFORM_APPLIES_FROM
 
+# The line is written from docs/sources.json, so it is a receipt like a knowledge base result
+CITE_AS_SOURCE = " This line is a retrieved source: list the regulation you rely on in `sources` with its URL."
+
+def law_urls(flight_date: Optional[date]) -> list[str]:
+    """URLs named in the law line for this flight date: they count as retrieved sources in verify_response."""
+    return [REG_261_URL] if reform_applies(flight_date) is False else [REG_261_URL, REG_2202_URL]
+
 def applicable_law_line(flight_date: Optional[date]) -> str:
+    return law_decision(flight_date) + CITE_AS_SOURCE
+
+def law_decision(flight_date: Optional[date]) -> str:
     applies = reform_applies(flight_date)
 
     if applies is False:

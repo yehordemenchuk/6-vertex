@@ -13,7 +13,7 @@ from app.config import Config
 from app.logger import logger
 from app.schemas import AskResponse, SourceItem
 from app.utils.guard_util import looks_like_manipulation
-from app.utils.law_util import REG_261_URL, REG_2202_URL, parse_flight_date, reform_applies
+from app.utils.law_util import REG_261_URL, REG_2202_URL, law_urls, parse_flight_date, reform_applies
 
 # "Every answer has a receipt": checks done in code after the agent answered, not only by the prompt.
 
@@ -110,6 +110,15 @@ def verify_response(response: AskResponse, question: str, messages: list,
     #    and overwrite url/title/last_updated/attribution/kind with data, not with what the model wrote.
     known = collect_tool_sources(messages)
 
+    flight_date = parse_flight_date(flight.get("date")) if flight else None
+
+    # The law line in the message is written by the system from docs/sources.json: its URLs are receipts too
+    for url in law_urls(flight_date):
+        meta = KB_SOURCES_BY_URL.get(normalize_url(url))
+
+        if meta:
+            known.setdefault(normalize_url(url), meta)
+
     verified, seen_urls = [], set()
 
     for source in response.sources:
@@ -164,8 +173,6 @@ def verify_response(response: AskResponse, question: str, messages: list,
 
     # 5. Law version: before 23 October 2027 (or with an unknown date) rights come from 261/2004,
     #    so an answer that cites only 2026/2202 also gets the 261/2004 receipt.
-    flight_date = parse_flight_date(flight.get("date")) if flight else None
-
     if reform_applies(flight_date) is not True:
         cited = {normalize_url(s.url) for s in response.sources}
 
