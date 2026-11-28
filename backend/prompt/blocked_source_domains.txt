@@ -1,0 +1,22 @@
+# Commercial flight trackers and travel agencies: never a source (system prompt, rule 9).
+# One domain per line. A line without a dot ("skyscanner") matches that name under any top-level domain.
+flightradar24.com
+flightaware.com
+flightstats.com
+flightview.com
+flightera.net
+airportia.com
+airnavradar.com
+radarbox.com
+planefinder.net
+aviationstack.com
+flightconnections.com
+skyscanner
+kayak
+trip.com
+expedia
+momondo
+kiwi.com
+cheapflights
+edreams
+opodo

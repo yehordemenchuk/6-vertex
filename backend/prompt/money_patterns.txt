@@ -1,0 +1,22 @@
+# Money in a "show to staff" card line: such a line is removed (the passenger must not claim an amount).
+# One regular expression per line, letter case ignored.
+€
+\$
+£
+\beur(?:o|a|á|om|ami|ách|u|os)?\b
+\bєвро\w*
+\bевро\w*
+\bdollar\w*
+\bdolár\w*
+\bдолар\w*
+\bдоллар\w*
+\busd\b
+\bgbp\b
+\bczk\b
+\bkč\b
+\bhuf\b
+\bpln\b
+\bzł\w*
+\bгрн\b
+\bгривн\w*
+\bhryvn\w*

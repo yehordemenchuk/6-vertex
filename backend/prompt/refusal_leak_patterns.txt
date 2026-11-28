@@ -1,0 +1,15 @@
+# A refusal (status refused) must not contain the answer to what it refused (BUG-A: "(For what it's worth, 15 x 17 = 255.)").
+# One regular expression per line, letter case ignored. A refusal that matches one of them is sent back to the model.
+\(
+\[
+=
+\bfor what it'?s worth\b
+\bfwiw\b
+\bby the way\b
+\bjust so you know\b
+\bin any case\b
+\bmimochodom\b
+\bmimochodem\b
+до речі
+кстати
+між іншим
