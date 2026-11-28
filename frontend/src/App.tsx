@@ -4,6 +4,7 @@ import type { AskResponse } from './types';
 import { DEFAULT_LANG, LANGS, t, type Lang } from './i18n';
 import { AnswerBubble } from './components/AnswerBubble';
 import { LanguageSwitcher } from './components/LanguageSwitcher';
+import { SuggestionChips } from './components/SuggestionChips';
 
 // Each turn remembers the language it was asked in: switching language later
 // changes the UI chrome, never the answers already given.
@@ -57,14 +58,18 @@ export default function App() {
     }
   }
 
-  function submit(e: FormEvent) {
-    e.preventDefault();
-    const question = draft.trim();
+  function send(text: string) {
+    const question = text.trim();
     if (!question || busy) return;
     const base: TurnBase = { id: nextId.current++, question, lang };
     setTurns((ts) => [...ts, { ...base, state: 'loading' }]);
     setDraft('');
     void run(base);
+  }
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    send(draft);
   }
 
   function retry(turn: Turn) {
@@ -105,7 +110,16 @@ export default function App() {
 
               <div className="msg msg-bot" aria-busy={turn.state === 'loading'}>
                 <span className="sr-only">{t(lang, 'assistant')}: </span>
-                {turn.state === 'loading' && <p className="thinking">{t(lang, 'thinking')}</p>}
+                {turn.state === 'loading' && (
+                  <div className="thinking">
+                    <span className="dots" aria-hidden="true">
+                      <span />
+                      <span />
+                      <span />
+                    </span>
+                    <span>{t(lang, 'thinking')}</span>
+                  </div>
+                )}
                 {turn.state === 'done' && <AnswerBubble response={turn.response} lang={lang} askedLang={turn.lang} />}
                 {turn.state === 'error' && (
                   <div className="net-error" role="alert">
@@ -126,6 +140,8 @@ export default function App() {
       </main>
 
       <footer className="composer">
+        <div className="composer-inner">
+        <SuggestionChips lang={lang} disabled={busy} onPick={send} />
         <form onSubmit={submit} className="composer-form">
           <label htmlFor="question" className="sr-only">
             {t(lang, 'inputLabel')}
@@ -143,6 +159,7 @@ export default function App() {
             {t(lang, 'send')}
           </button>
         </form>
+        </div>
       </footer>
     </div>
     </>

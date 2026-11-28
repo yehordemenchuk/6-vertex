@@ -110,5 +110,31 @@
     "coverage": "none",
     "fallback_contact": "[MOCK] Airport information desk",
     "sources": []
+  },
+  "rights": {
+    "answer": "[MOCK] For help right now, go to the PRM assistance point in the check-in hall or ask any airline desk to call it [1]. Because your flight was cancelled, the airline must offer you a choice between a refund and rerouting, and care while you wait (meals, and a hotel if needed) [2]. Whether you are also owed compensation depends on your flight date, route and how much notice you were given [2]. What was the date of your flight?",
+    "status": "answered",
+    "lang": "en",
+    "coverage": "partial",
+    "sources": [
+      {
+        "id": "1",
+        "title": "[MOCK] Regulation (EC) No 1107/2006 — rights of disabled persons and persons with reduced mobility",
+        "url": "https://example.com/eur-lex/1107-2006",
+        "attribution": "EUR-Lex, © European Union",
+        "last_updated": "2006-07-26",
+        "confidence": "high",
+        "authority": "official"
+      },
+      {
+        "id": "2",
+        "title": "[MOCK] Regulation (EC) No 261/2004 — Articles 5, 8, 9",
+        "url": "https://example.com/eur-lex/261-2004",
+        "attribution": "EUR-Lex, © European Union",
+        "last_updated": "2004-02-17",
+        "confidence": "high",
+        "authority": "official"
+      }
+    ]
   }
 }

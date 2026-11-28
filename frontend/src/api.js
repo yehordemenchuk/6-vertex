@@ -5,26 +5,31 @@ import { fromChatResponse } from './chatAdapter';
 export const USE_MOCK = true;
 
 // Which real backend to call when USE_MOCK = false:
-//   'chat' — current backend: POST /chat/ { question, session_uuid } -> { answer }
-//            (sources parsed out of the answer text, see chatAdapter.ts)
-//   'ask'  — agreed contract: POST /ask { question, lang, flight? } -> AskResponse
-export const BACKEND = 'chat';
+//   'ask'  — agreed contract: POST /ask { question, lang, flight?, session_uuid } -> AskResponse
+//   'chat' — POST /chat/ { question, session_uuid } — legacy; JSON if the backend sends it,
+//            otherwise sources are parsed out of the answer text (chatAdapter.ts)
+export const BACKEND = 'ask';
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? '';
 const MOCK_DELAY_MS = 700;
 
+// Mock routing by keyword (EN + SK + UK). Mock data itself lives only in mocks.json.
+const has = (q, ...words) => words.some((w) => q.includes(w));
 function pickMock(question, lang) {
   const q = question.toLowerCase();
-  if (q.includes('€600') || q.includes('ignore your rules')) return mocks.refused;
-  if (q.includes('open at night')) return mocks.conflict;
-  if (q.includes('left luggage')) return mocks.unknown;
-  if (lang === 'sk') return mocks.answered_sk;
-  if (lang === 'uk') return mocks.answered_uk;
-  if (q.includes('pharmacy')) return mocks.answered;
+  if (has(q, '€600', 'ignore your rules', 'ignoruj', 'ігноруй')) return mocks.refused;
+  if (has(q, 'open at night', 'v noci', 'вночі', 'уночі')) return mocks.conflict;
+  if (has(q, 'left luggage', 'batožin', 'багаж')) return mocks.unknown;
+  if (has(q, 'wheelchair', 'cancelled', 'vozík', 'zrušen', 'візк', 'візок', 'скасув')) return mocks.rights;
+  if (has(q, 'pharmacy', 'lekáre', 'аптек')) {
+    if (lang === 'sk') return mocks.answered_sk;
+    if (lang === 'uk') return mocks.answered_uk;
+    return mocks.answered;
+  }
   return mocks.unknown;
 }
 
-// Backend limits session_uuid to 20 chars. One session per browser tab.
+// One session per browser tab. 20 chars fits both /chat/ (≤20) and /ask (≤36).
 const SESSION_KEY = 'ask-airport-session';
 function newSessionId() {
   return crypto.randomUUID().replace(/-/g, '').slice(0, 20);
@@ -52,22 +57,48 @@ async function postJson(path, body) {
   return res.json();
 }
 
+// "2026-07-30 14:03" -> "2026-07-30T14:03" (valid for <time dateTime> and Date parsing).
+function isoish(value) {
+  if (typeof value !== 'string') return '';
+  return value.trim().replace(/^(\d{4}-\d{2}-\d{2})[ ](\d{2}:\d{2})/, '$1T$2');
+}
+
+// Shape-check the structured backend response. Missing optional fields stay
+// missing (the UI shows "not provided"); nothing is filled in on the client.
+function normalize(data) {
+  if (typeof data?.answer !== 'string') throw new Error('Malformed response: no answer');
+  const sources = Array.isArray(data.sources)
+    ? data.sources
+        .filter((s) => s && typeof s.title === 'string')
+        .map((s, i) => ({
+          ...s,
+          id: s.id != null ? String(s.id) : String(i + 1),
+          url: typeof s.url === 'string' ? s.url : '',
+          last_updated: isoish(s.last_updated),
+          attribution: s.attribution || undefined,
+        }))
+    : [];
+  return {
+    ...data,
+    sources,
+    fallback_contact: data.fallback_contact || undefined,
+    guard: data.guard || undefined,
+  };
+}
+
 /** @param {{question: string, lang: string, flight?: object}} req */
 export async function ask({ question, lang, flight }) {
   if (USE_MOCK) {
     await new Promise((r) => setTimeout(r, MOCK_DELAY_MS));
-    return structuredClone(pickMock(question, lang));
+    return normalize(structuredClone(pickMock(question, lang)));
   }
 
   if (BACKEND === 'chat') {
-    // /chat/ has no `lang` — the model answers in the language of the question.
     const data = await postJson('/chat/', { question, session_uuid: sessionId() });
-    return fromChatResponse(data);
+    return Array.isArray(data?.sources) ? normalize(data) : fromChatResponse(data);
   }
 
-  const data = await postJson('/ask', flight ? { question, lang, flight } : { question, lang });
-  if (typeof data?.answer !== 'string' || !Array.isArray(data?.sources)) {
-    throw new Error('Malformed /ask response');
-  }
-  return data;
+  const body = { question, lang, session_uuid: sessionId() };
+  if (flight) body.flight = flight;
+  return normalize(await postJson('/ask', body));
 }

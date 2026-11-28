@@ -32,13 +32,18 @@ function citationNumber(id: string | undefined, index: number): number {
   return m ? Number(m[1]) : index + 1;
 }
 
-export function SourceCard({ source, index, lang }: { source: Source; index: number; lang: Lang }) {
+type Props = { source: Source; index: number; lang: Lang; newer?: boolean };
+
+export function SourceCard({ source, index, lang, newer = false }: Props) {
   const href = safeUrl(source.url);
   const conf = source.confidence ? CONFIDENCE[source.confidence] : undefined;
   const date = formatDate(source.last_updated, lang);
+  const cls = ['source-card', source.authority === 'official' && 'is-official', newer && 'is-newer']
+    .filter(Boolean)
+    .join(' ');
 
   return (
-    <article className={`source-card${source.authority === 'official' ? ' is-official' : ''}`}>
+    <article className={cls}>
       <span className="source-no" aria-hidden="true">
         [{citationNumber(source.id, index)}]
       </span>
@@ -60,6 +65,12 @@ export function SourceCard({ source, index, lang }: { source: Source; index: num
           <span className="badge-official">
             <span aria-hidden="true">✔ </span>
             {t(lang, 'official')}
+          </span>
+        )}
+        {newer && (
+          <span className="badge-newer">
+            <span aria-hidden="true">▲ </span>
+            {t(lang, 'newer')}
           </span>
         )}
       </header>

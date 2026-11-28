@@ -80,7 +80,7 @@ body { margin: 0; background: var(--bg); }
 
 /* ---------- Layout ---------- */
 .app { max-width: 860px; margin: 0 auto; padding: 0 16px; }
-.chat { padding: 20px 0 128px; }
+.chat { padding: 20px 0 180px; }
 .empty { color: var(--muted); font-size: 1.05rem; }
 .turns { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 24px; }
 .turn { display: flex; flex-direction: column; gap: 10px; }
@@ -96,7 +96,19 @@ body { margin: 0; background: var(--bg); }
   border: 2px solid var(--border-strong); border-radius: var(--r);
   padding: 16px; box-shadow: 0 2px 0 rgba(15, 23, 32, 0.15);
 }
-.thinking { margin: 0; color: var(--muted); font-family: var(--font-mono); }
+/* ---------- Loading ---------- */
+.thinking { display: flex; align-items: center; gap: 10px; color: var(--muted); font-family: var(--font-mono); }
+.dots { display: inline-flex; gap: 4px; }
+.dots span { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: dot 1s infinite ease-in-out; }
+.dots span:nth-child(2) { animation-delay: 0.15s; }
+.dots span:nth-child(3) { animation-delay: 0.3s; }
+@keyframes dot { 0%, 80%, 100% { opacity: 0.25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
+.caret { display: inline-block; width: 0.5em; height: 1.05em; margin-left: 2px; vertical-align: text-bottom; background: var(--accent); animation: blink 0.8s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .dots span, .caret { animation: none; }
+  .dots span { opacity: 0.6; }
+}
 
 /* ---------- Answer ---------- */
 .answer { display: grid; gap: 14px; }
@@ -160,6 +172,36 @@ body { margin: 0; background: var(--bg); }
 .trust-low { color: var(--low); }
 .trust-unknown { color: var(--muted); }
 
+.badge-newer {
+  font-size: 0.78rem; font-weight: 700; padding: 2px 9px; border-radius: 999px;
+  background: var(--bar); color: var(--bar-text); white-space: nowrap;
+}
+
+/* ---------- Status banners (states, not errors) ---------- */
+.banner { padding: 10px 12px; border-left: 6px solid; display: grid; gap: 2px; }
+.banner p { margin: 0; }
+.banner-title { font-weight: 700; font-size: 1rem; }
+.banner-hint { font-size: 0.92rem; }
+/* refused: the invisible safety feature made visible */
+.banner-guard { background: var(--official-bg); border-color: var(--accent); color: var(--official-text); }
+/* conflict: our strongest demo moment */
+.banner-conflict { background: var(--warn-bg); border-color: var(--warn-border); color: var(--text); }
+/* unknown: calm and deliberate — neutral, never red */
+.banner-unknown { background: var(--card); border-color: var(--bar); color: var(--text); }
+
+.coverage-note { margin: 0; font-size: 0.9rem; font-weight: 700; color: var(--medium); }
+
+/* unknown → who to call, shown large */
+.fallback { border: 2px solid var(--border-strong); border-radius: var(--r); padding: 12px 14px; display: grid; gap: 2px; }
+.fallback-label { margin: 0; font-family: var(--font-mono); font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.fallback-contact { margin: 0; font-size: 1.35rem; font-weight: 700; overflow-wrap: anywhere; }
+.no-sources-unknown { margin: 0; color: var(--muted); }
+
+/* conflict → disagreeing sources side by side, the newer one highlighted */
+.source-list-conflict { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 560px) { .source-list-conflict { grid-template-columns: 1fr; } }
+.source-card.is-newer { border-left-color: var(--bar); box-shadow: 0 0 0 2px var(--bar); }
+
 /* ---------- Network error (must never look like "I don't know") ---------- */
 .net-error { background: var(--error-bg); border-left: 5px solid var(--error-border); padding: 10px 12px; }
 .net-error p { margin: 0 0 10px; font-weight: 700; }
@@ -169,7 +211,17 @@ body { margin: 0; background: var(--bg); }
   position: fixed; left: 0; right: 0; bottom: 0;
   background: var(--surface); border-top: 2px solid var(--border-strong); padding: 12px 16px;
 }
-.composer-form { max-width: 860px; margin: 0 auto; display: flex; gap: 8px; }
+.composer-inner { max-width: 860px; margin: 0 auto; display: grid; gap: 10px; }
+.composer-form { display: flex; gap: 8px; }
+
+/* Demo chips: one click per beat. Scroll sideways on narrow screens. */
+.chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: thin; }
+.chip {
+  flex: none; padding: 6px 12px; font-size: 0.9rem; font-weight: 700;
+  background: var(--surface); color: var(--text); border: 2px solid var(--border-strong); border-radius: 999px;
+}
+.chip:hover:not(:disabled) { background: var(--bar); color: var(--bar-text); border-color: var(--bar); }
+.chip:disabled { background: var(--card); color: var(--muted); border-color: var(--border); }
 .composer input {
   flex: 1; min-width: 0; font: inherit; font-size: 1.05rem; padding: 10px 12px;
   color: var(--text); background: var(--surface);
