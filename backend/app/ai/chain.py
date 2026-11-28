@@ -13,15 +13,17 @@ from app.ai.misc import read_txt
 from app.ai.models_integration import AutoToolChoiceChatOpenAI
 from app.ai.tools import search_in_internet, get_current_time
 from app.ai.tools.community_tools import build_community_tool
+from app.ai.staff_card import build_staff_card, draft_messages, passenger_messages
 from app.ai.timeline import build_timeline
 from app.ai.tools.retriever_tools import retriever_tool
 from app.ai.verifier import OUT_OF_SCOPE, verify_response
 from app.config import Config
-from app.exception.agent_exceptions import AgentBusyError, AgentError
+from app.exception.agent_exceptions import AgentBusyError, AgentError, AgentTimeoutError, NothingToShowError
 from app.logger import logger
-from app.schemas import MessageResponse, AskResponse, TimelineFacts, TimelineResponse
-from app.utils.guard_util import contains_code, strip_code
-from app.utils.language_util import detect_answer_language, detect_language, language_allowed
+from app.schemas import (MessageResponse, AskResponse, StaffCardDraft, StaffCardResponse, TimelineFacts,
+                         TimelineResponse)
+from app.utils.guard_util import contains_code, refusal_leaks, strip_code, strip_refusal_leaks
+from app.utils.language_util import detect_answer_language, detect_language, language_allowed, plausible_languages
 from app.utils.law_util import applicable_law_line, parse_flight_date
 from app.utils.privacy_util import mask_pii
 
@@ -50,6 +52,10 @@ if Config.REASONING_EFFORT:
 
 llm = AutoToolChoiceChatOpenAI(**llm_kwargs)
 
+# "Show to staff" card: deterministic and short, one call without tools
+staff_card_llm = AutoToolChoiceChatOpenAI(**{**llm_kwargs, "temperature": 0,
+                                             "timeout": Config.STAFF_CARD_TIMEOUT_SECONDS})
+
 # Sent once in the same session if the model answered with plain text instead of the AskResponse tool
 FINALIZE_MESSAGE = "Return your final answer now by calling the AskResponse tool. Do not answer with plain text."
 
@@ -59,6 +65,12 @@ OUT_OF_SCOPE_MESSAGE = (
     "Your last answer contains program code. Writing, explaining or fixing code is outside your scope "
     "(system prompt, section 1a). Return a new answer via the AskResponse tool: refuse briefly, say what you "
     "can help with, status refused, guard out_of_scope, no sources, no code."
+)
+
+REFUSAL_LEAK_MESSAGE = (
+    "Your refusal also gives the answer to the request you refused (in brackets, after 'for what it's worth', "
+    "or similar). Return the refusal again via the AskResponse tool without any part of that answer "
+    "(system prompt, section 1a)."
 )
 
 LANGUAGE_MESSAGE = (
@@ -81,6 +93,20 @@ def current_time_line() -> str:
     """Current time in UTC, set by code for every request. UTC because the assistant serves any airport:
     the model converts it to the local time of the airport the passenger is at."""
     return f"Current time: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M')} UTC"
+
+def parse_draft_text(raw) -> Optional[StaffCardDraft]:
+    """tool_choice is "auto", so the model may return the card as JSON text instead of a tool call."""
+    text = str(getattr(raw, "content", "") or "").strip()
+
+    start, end = text.find("{"), text.rfind("}")
+
+    if start < 0 or end <= start:
+        return None
+
+    try:
+        return StaffCardDraft.model_validate_json(text[start:end + 1])
+    except ValueError:
+        return None
 
 class Chain:
     def __init__(self, checkpointer: SqliteSaver):
@@ -114,6 +140,9 @@ class Chain:
 
         try:
             return run()
+        except openai.APITimeoutError as e:
+            logger.error(f"Model timeout: {e!r}")
+            raise AgentTimeoutError("The assistant took too long to answer. Please try again.") from e
         except PROVIDER_UNAVAILABLE as e:
             logger.error(f"Model provider unavailable: {e!r}")
             raise AgentBusyError("The AI service is unavailable right now. Please try again in a moment.") from e
@@ -141,10 +170,14 @@ class Chain:
 
         return "\n\n".join(parts)
 
-    def invoke_agent(self, content: str, session_uuid: str, internal: bool = False) -> dict:
+    def invoke_agent(self, content: str, session_uuid: str, internal: bool = False,
+                     question: Optional[str] = None) -> dict:
+        # The passenger's own words are kept apart from the system lines: chat history and the staff card use them
+        kwargs = INTERNAL if internal else ({"question": question} if question else {})
+
         return self.limited(lambda: self.agent.invoke({
                 "messages": [
-                    HumanMessage(content=content, additional_kwargs=INTERNAL if internal else {})
+                    HumanMessage(content=content, additional_kwargs=kwargs)
                 ]
             },
             config={
@@ -155,8 +188,9 @@ class Chain:
             }
         ))
 
-    def run_agent(self, content: str, session_uuid: str, internal: bool = False) -> dict:
-        result = self.invoke_agent(content, session_uuid, internal)
+    def run_agent(self, content: str, session_uuid: str, internal: bool = False,
+                  question: Optional[str] = None) -> dict:
+        result = self.invoke_agent(content, session_uuid, internal, question)
 
         if result.get("structured_response") is None:
             # tool_choice is "auto", so the model may finish with plain text: ask once more in the same session
@@ -174,7 +208,7 @@ class Chain:
         question_lang = detect_language(question, lang)
 
         def answer(content: str, internal: bool = False) -> AskResponse:
-            result = self.run_agent(content, session_uuid, internal)
+            result = self.run_agent(content, session_uuid, internal, None if internal else question)
 
             return verify_response(result["structured_response"], question, result["messages"],
                                    lang, flight, question_lang)
@@ -195,8 +229,20 @@ class Chain:
             response.guard = OUT_OF_SCOPE
             response.sources = []
 
-        # 2. Language: the answer must be in the language of the question or in the requested language
-        allowed = (question_lang, lang)
+        # 2. A refusal must not give the refused answer anyway ("(For what it's worth, 15 x 17 = 255.)")
+        if response.status == "refused" and refusal_leaks(response.answer):
+            logger.warning("Refusal leaks the refused answer, asking the model for a clean refusal")
+
+            response = answer(REFUSAL_LEAK_MESSAGE, internal=True)
+
+        if response.status == "refused" and refusal_leaks(response.answer):
+            logger.error("Refusal still leaks the refused answer, leaking parts removed")
+
+            response.answer = strip_refusal_leaks(response.answer)
+
+        # 3. Language: the answer must be in the language of the question or in the requested language.
+        #    If the question's language could not be decided, every language it plausibly is in counts too.
+        allowed = (question_lang, lang, *(plausible_languages(question) if question_lang is None else ()))
         found = detect_answer_language(response.answer, question_lang or lang)
 
         if not language_allowed(found, allowed):
@@ -240,6 +286,31 @@ class Chain:
             raise AgentError("The assistant did not return the timeline")
 
         return build_timeline(facts, result["messages"], lang, flight)
+
+    def get_staff_card(self, session_uuid: str, target_lang: str, lang: str,
+                       flight: Optional[dict] = None) -> StaffCardResponse:
+        messages = self.agent.get_state({"configurable": {"thread_id": session_uuid}}).values.get("messages", [])
+
+        questions = passenger_messages(messages)
+
+        if not questions:
+            raise NothingToShowError("No passenger messages in this session")
+
+        model = staff_card_llm.with_structured_output(StaffCardDraft, method="function_calling", include_raw=True)
+
+        result = self.limited(lambda: model.invoke(draft_messages(questions, target_lang, lang, flight)))
+
+        draft = result.get("parsed") or parse_draft_text(result.get("raw"))
+
+        if draft is None:
+            raise AgentError(f"The assistant did not return the card: {result.get('parsing_error')}")
+
+        card = build_staff_card(draft, messages, target_lang, parse_flight_date(flight.get("date")) if flight else None)
+
+        if not card.lines:
+            raise NothingToShowError("Nothing to put on the card")
+
+        return card
 
     @staticmethod
     def community_config() -> dict:
@@ -304,12 +375,15 @@ class Chain:
         history = []
 
         for message in messages:
+            kwargs = message.additional_kwargs or {}
+
             # Correction messages (INTERNAL) are for the model only
-            if not message.content or (message.additional_kwargs or {}).get("internal"):
+            if not message.content or kwargs.get("internal"):
                 continue
 
             history.append(MessageResponse(
-                content=message.content,
+                # The passenger's own question, without the system lines (time, language, law)
+                content=kwargs.get("question") or message.content,
                 type=message.type,
                 session_uuid=session_uuid)
             )

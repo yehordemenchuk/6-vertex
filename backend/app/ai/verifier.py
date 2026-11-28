@@ -11,10 +11,8 @@ from app.ai.tools.community_tools import COMMUNITY_TOOL_NAME
 from app.ai.tools.retriever_tools import KB_SOURCES_BY_URL, normalize_url
 from app.config import Config
 from app.logger import logger
-from app.schemas import AskResponse, SourceItem, StaffCard
+from app.schemas import AskResponse, SourceItem
 from app.utils.guard_util import looks_like_manipulation
-from app.utils.language_util import detect_language
-from app.utils.privacy_util import mask_pii
 from app.utils.source_util import domain_blocked, other_flight_in_text
 from app.utils.law_util import REG_261_URL, REG_2202_URL, law_urls, parse_flight_date, reform_applies
 
@@ -239,50 +237,7 @@ def verify_response(response: AskResponse, question: str, messages: list,
     elif not response.ask_for:
         response.ask_for = None
 
-    # 8. "Show this to staff" card (system prompt, section 6a)
-    response.staff_card = verify_staff_card(response)
-
     return response
-
-def verify_staff_card(response: AskResponse) -> Optional[StaffCard]:
-    card = response.staff_card
-
-    if card is None:
-        return None
-
-    # No card for refusals, and none when the staff language is the passenger's own: there is no barrier
-    if response.status == "refused" or not card.text.strip():
-        return None
-
-    found = detect_language(card.text, card.lang)
-
-    if found and found != card.lang:
-        logger.warning(f"Staff card declared '{card.lang}' but written in '{found}', lang corrected")
-        card.lang = found
-
-    if card.lang == response.lang:
-        return None
-
-    card.text = mask_pii(card.text.strip())
-
-    # A legal reference stays only if that regulation is a verified source of this answer
-    cited = [f"{s.title} {s.url}" for s in response.sources if s.kind == "legal"]
-
-    card.legal_refs = [ref for ref in card.legal_refs if regulation_cited(ref, cited)]
-
-    return card
-
-def regulation_cited(ref: str, cited: list[str]) -> bool:
-    """'261/2004' (or '2026/2202') matches a source whose title has the same number,
-    or whose URL has it in either order ('.../2004/261/oj')."""
-    match = re.search(r"(\d{1,4})/(\d{1,4})", ref)
-
-    if not match:
-        return False
-
-    a, b = match.groups()
-
-    return any(f"{a}/{b}" in text or f"/{b}/{a}" in text or f"/{a}/{b}" in text for text in cited)
 
 def enforce_refused(response: AskResponse):
     # Wording of the refusal is the model's job (system prompt). Code only guarantees the structure:

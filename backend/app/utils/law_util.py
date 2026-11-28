@@ -1,3 +1,4 @@
+import re
 from datetime import date
 from typing import Optional
 
@@ -46,3 +47,27 @@ def law_decision(flight_date: Optional[date]) -> str:
             f"cite Regulation (EC) 261/2004 ({REG_261_URL}); from 23 October 2027 cite Regulation (EU) 2026/2202 "
             f"({REG_2202_URL}). Without a date, cite {REG_261_URL} for general passenger rights and mention "
             "Regulation 2026/2202 only as the change that applies from 23 October 2027.")
+
+# EU acts from 2015 are numbered year/number ("2026/2202"), older ones number/year ("261/2004")
+NEW_NUMBERING_FROM_YEAR = 2015
+
+def regulation_number(title: str, url: str) -> Optional[str]:
+    """Official number of a regulation, as it is cited: from the title ('... No 261/2004'),
+    otherwise from an ELI URL ('.../eli/reg/2004/261/oj' -> '261/2004')."""
+    match = re.search(r"(?<!\d)(\d{1,4}/\d{4})(?!\d)", title or "")
+
+    if match:
+        return match.group(1)
+
+    match = re.search(r"/eli/reg/(\d{4})/(\d+)", url or "")
+
+    if not match:
+        return None
+
+    year, number = match.groups()
+
+    return f"{year}/{number}" if int(year) >= NEW_NUMBERING_FROM_YEAR else f"{number}/{year}"
+
+def applicable_regulations(numbers: list[str], flight_date: Optional[date]) -> list[str]:
+    """Drops 2026/2202 unless the flight date is on or after the day its rules apply."""
+    return [n for n in numbers if n != "2026/2202" or reform_applies(flight_date) is True]

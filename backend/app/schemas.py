@@ -52,12 +52,6 @@ class SourceItem(BaseModel):
     authority: Literal["official", "secondary"] = Field(description="official = airport, authority, EU legal text, airline, transport operator; everything else = secondary")
     kind: Literal["legal", "operational", "general"] = Field(default="general", description="legal = law; operational = airport/airline/transport facts; general = anything else")
 
-class StaffCard(BaseModel):
-    """'Show this to staff': the passenger turns the phone to airport or airline staff."""
-    lang: str = Field(description="ISO 639-1 code of the language the staff at this airport speak (the official language of the airport's country)")
-    text: str = Field(description="2-4 short first-person sentences in that language: who the passenger is, what happened, what they need. Only facts the passenger stated.")
-    legal_refs: list[str] = Field(default_factory=list, description="Numbers of the regulations cited in sources that apply, e.g. ['261/2004', '1107/2006']")
-
 class AskResponse(BaseModel):
     answer: str = Field(description="Passenger-facing answer with inline citations like [1]. No Sources block inside.")
     status: Literal["answered", "unknown", "conflict", "refused"] = Field(description="answered = backed by sources; unknown = no evidence; conflict = sources disagree; refused = request refused")
@@ -68,7 +62,6 @@ class AskResponse(BaseModel):
     coverage: Optional[Literal["good", "partial", "none"]] = Field(default=None, description="How well the sources cover this question for this airport")
     coverage_note: Optional[str] = Field(default=None, description="What exactly is not covered, if coverage is partial or none")
     ask_for: Optional[list[Literal["flight_date"]]] = Field(default=None, description="['flight_date'] if the flight date is needed to answer precisely")
-    staff_card: Optional[StaffCard] = Field(default=None, description="Card to show airport or airline staff when the passenger needs their help and does not speak the local language (system prompt, section 6a)")
 
 class CommunityPostRequest(BaseModel):
     # Whitespace is stripped before the length check: a post of only spaces is rejected with 422
@@ -182,3 +175,24 @@ class TimelineResponse(BaseModel):
     not_confirmed: list[str] = Field(default_factory=list)
     unverified: list[str] = Field(default_factory=list, description="Facts removed by the receipt check, as keys: departure, gate, gate_close, queue, service:<name>, transport:<line>")
     sources: list[SourceItem] = Field(default_factory=list)
+
+# ---------- "Show to staff" card (POST /staff-card) ----------
+
+class StaffCardRequest(BaseModel):
+    session_uuid: str = Field(min_length=1, max_length=36)
+    target_lang: Literal["sk", "en"] = Field(description="Language of the airport staff")
+    lang: Lang = Field(description="Language of the passenger")
+    flight: Optional[FlightInfo] = None
+
+class StaffCardLine(BaseModel):
+    target: str = Field(description="The sentence in the staff language")
+    own: str = Field(description="The same sentence in the passenger's language")
+
+class StaffCardDraft(BaseModel):
+    """What the model returns: the lines only. Regulations are added by code from the session's receipts."""
+    lines: list[StaffCardLine] = Field(description="3-6 short first-person sentences")
+
+class StaffCardResponse(BaseModel):
+    target_lang: str
+    lines: list[StaffCardLine]
+    regulations: list[str] = Field(default_factory=list, description="Regulation numbers like 261/2004 from this session's sources")

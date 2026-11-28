@@ -105,4 +105,4 @@ fastapi-injectable
 pytest~=9.1.1
 email-validator
 tzdata
-langdetect
+lingua-language-detector

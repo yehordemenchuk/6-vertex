@@ -60,3 +60,11 @@ class Config:
     SOURCES_HEADERS_PATH = os.path.join("prompt", "sources_headers.txt")
 
     BLOCKED_SOURCE_DOMAINS_PATH = os.path.join("prompt", "blocked_source_domains.txt")
+
+    REFUSAL_LEAK_PATTERNS_PATH = os.path.join("prompt", "refusal_leak_patterns.txt")
+
+    # "Show to staff" card (POST /staff-card): one model call without tools
+    STAFF_CARD_PROMPT_PATH = os.path.join("prompt", "staff_card_prompt.txt")
+    MONEY_PATTERNS_PATH = os.path.join("prompt", "money_patterns.txt")
+    STAFF_CARD_TIMEOUT_SECONDS = float(os.getenv("STAFF_CARD_TIMEOUT_SECONDS", "20"))
+    STAFF_CARD_MAX_LINES = 6

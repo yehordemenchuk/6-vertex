@@ -7,8 +7,9 @@ from app.ai.chain import Chain
 from app.config import Config
 from app.logger import logger
 from app.deps.ai import get_chain
-from app.exception.agent_exceptions import AgentBusyError, AgentError
-from app.schemas import ChatQuestionRequest, MessageResponse, AskRequest, AskResponse, TimelineRequest, TimelineResponse
+from app.exception.agent_exceptions import AgentBusyError, AgentError, AgentTimeoutError, NothingToShowError
+from app.schemas import (ChatQuestionRequest, MessageResponse, AskRequest, AskResponse, StaffCardRequest,
+                         StaffCardResponse, TimelineRequest, TimelineResponse)
 
 chat_router = APIRouter(prefix="/chat",tags=["Chat"])
 
@@ -28,8 +29,10 @@ def run_with_timeout(func, *args):
     # still passes the CORS middleware and the frontend can read {"error": "..."}.
     try:
         return future.result(timeout=Config.ASK_TIMEOUT_SECONDS)
-    except FutureTimeoutError:
+    except (FutureTimeoutError, AgentTimeoutError):
         raise HTTPException(status_code=504, detail="The assistant took too long to answer. Please try again.")
+    except NothingToShowError as e:
+        raise HTTPException(status_code=422, detail=str(e))
     except AgentBusyError as e:
         logger.warning(f"Assistant busy: {e}")
         raise HTTPException(status_code=503, detail=str(e))
@@ -82,3 +85,13 @@ def timeline(timeline_request: TimelineRequest, chain: Chain = Depends(get_chain
         raise HTTPException(status_code=422, detail="Invalid request: flight.number is required")
 
     return run_with_timeout(chain.get_timeline, flight, timeline_request.lang)
+
+# "Show to staff" card from the passenger's messages in a session
+@ask_router.post("/staff-card", response_model=StaffCardResponse, status_code=200)
+def staff_card(card_request: StaffCardRequest, chain: Chain = Depends(get_chain)):
+    reject_community_session(card_request.session_uuid)
+
+    flight = card_request.flight.model_dump(by_alias=True, exclude_none=True) if card_request.flight else None
+
+    return run_with_timeout(chain.get_staff_card, card_request.session_uuid, card_request.target_lang,
+                            card_request.lang, flight or None)
