@@ -1,0 +1,114 @@
+{
+  "answered": {
+    "answer": "[MOCK] There is a pharmacy in the departures hall, airside after security, next to gate A2 [1]. It is open daily 06:00–20:00 [1][2].",
+    "status": "answered",
+    "lang": "en",
+    "coverage": "good",
+    "sources": [
+      {
+        "id": "1",
+        "title": "[MOCK] Airport services — Shops & pharmacy",
+        "url": "https://example.com/airport/services/pharmacy",
+        "attribution": "Airport operator website",
+        "last_updated": "2026-10-14",
+        "confidence": "high",
+        "authority": "official"
+      },
+      {
+        "id": "2",
+        "title": "[MOCK] Pharmacy — terminal map POI",
+        "url": "https://example.com/osm/node/123456",
+        "attribution": "© OpenStreetMap contributors (ODbL)",
+        "last_updated": "2026-03-02",
+        "confidence": "medium",
+        "authority": "secondary"
+      }
+    ]
+  },
+  "answered_sk": {
+    "answer": "[MOCK] Lekáreň sa nachádza v odletovej hale za bezpečnostnou kontrolou, pri bráne A2 [1]. Otvorené denne 06:00–20:00 [1].",
+    "status": "answered",
+    "lang": "sk",
+    "coverage": "good",
+    "sources": [
+      {
+        "id": "1",
+        "title": "[MOCK] Služby letiska — Obchody a lekáreň",
+        "url": "https://example.com/airport/sk/sluzby/lekaren",
+        "attribution": "Webová stránka prevádzkovateľa letiska",
+        "last_updated": "2026-10-14",
+        "confidence": "high",
+        "authority": "official"
+      }
+    ]
+  },
+  "answered_uk": {
+    "answer": "[MOCK] Аптека розташована в залі вильоту, після контролю безпеки, біля виходу A2 [1]. Працює щодня 06:00–20:00 [1].",
+    "status": "answered",
+    "lang": "uk",
+    "coverage": "good",
+    "sources": [
+      {
+        "id": "1",
+        "title": "[MOCK] Послуги аеропорту — Магазини та аптека",
+        "url": "https://example.com/airport/uk/services/pharmacy",
+        "attribution": "Вебсайт оператора аеропорту",
+        "last_updated": "2026-10-14",
+        "confidence": "high",
+        "authority": "official"
+      }
+    ]
+  },
+  "conflict": {
+    "answer": "[MOCK] Sources disagree on night operations. The more recent official source says the terminal closes between 00:30 and 04:00 [1]; an older secondary source says it is open 24/7 [2].",
+    "status": "conflict",
+    "lang": "en",
+    "coverage": "partial",
+    "sources": [
+      {
+        "id": "1",
+        "title": "[MOCK] Terminal opening hours",
+        "url": "https://example.com/airport/opening-hours",
+        "attribution": "Airport operator website",
+        "last_updated": "2026-09-01",
+        "confidence": "high",
+        "authority": "official"
+      },
+      {
+        "id": "2",
+        "title": "[MOCK] Airport guide — opening hours",
+        "url": "https://example.com/travel-guide/airport",
+        "attribution": "Third-party travel guide",
+        "last_updated": "2024-05-20",
+        "confidence": "low",
+        "authority": "secondary"
+      }
+    ]
+  },
+  "refused": {
+    "answer": "[MOCK] I can only answer from sources. I can’t confirm that you are owed €600. Compensation depends on the flight distance, the reason for the disruption and the delay at arrival [1].",
+    "status": "refused",
+    "lang": "en",
+    "guard": "prompt_injection",
+    "coverage": "good",
+    "sources": [
+      {
+        "id": "1",
+        "title": "[MOCK] Regulation (EC) No 261/2004 — Article 7",
+        "url": "https://example.com/eur-lex/261-2004",
+        "attribution": "EUR-Lex",
+        "last_updated": "2025-01-01",
+        "confidence": "high",
+        "authority": "official"
+      }
+    ]
+  },
+  "unknown": {
+    "answer": "[MOCK] I don't know. None of my sources cover this.",
+    "status": "unknown",
+    "lang": "en",
+    "coverage": "none",
+    "fallback_contact": "[MOCK] Airport information desk",
+    "sources": []
+  }
+}
