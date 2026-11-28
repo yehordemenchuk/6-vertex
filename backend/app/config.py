@@ -14,9 +14,6 @@ class Config:
         "OPENAI_API_BASE", "https://api.openai.com/v1"
     )
 
-    # Time zone of the airport: the current time sent to the agent is in this zone
-    AIRPORT_TIMEZONE = os.getenv("AIRPORT_TIMEZONE", "Europe/Bratislava")
-
     TEMPERATURE = float(os.getenv("TEMPERATURE", "0.1"))
     # Empty value = do not send reasoning_effort (some OpenAI-compatible providers reject it)
     REASONING_EFFORT = os.getenv("REASONING_EFFORT", "low").strip() or None
@@ -37,6 +34,9 @@ class Config:
     )
 
     TAVILY_API_KEY = os.getenv("TAVILY_API_KEY")
+    # advanced = deeper search (2 Tavily credits per call instead of 1, a few seconds slower)
+    TAVILY_SEARCH_DEPTH = os.getenv("TAVILY_SEARCH_DEPTH", "advanced")
+    TAVILY_MAX_RESULTS = int(os.getenv("TAVILY_MAX_RESULTS", "10"))
 
     UUID = os.getenv("UUID", "123")
 

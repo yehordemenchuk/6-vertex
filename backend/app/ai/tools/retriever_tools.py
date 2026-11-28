@@ -156,7 +156,8 @@ retriever_tool = create_retriever_tool(
     description=(
         "Search the curated knowledge base: EU passenger rights law (Regulation 261/2004, "
         "Regulation 2026/2202 that amends it from 23 October 2027, Regulation 1107/2006 on reduced mobility) "
-        "and Košice Airport information (opening hours, services). "
+        "and information about the airports in the knowledge base (opening hours, services). "
+        "Each result names its airport; use it only for that airport. "
         "Use it FIRST for airport facts and passenger rights. "
         "Each result starts with Source, URL, Updated and Authority lines: cite exactly that URL."
     ),

@@ -6,7 +6,7 @@ from langchain_core.tools import tool
 
 from app.config import Config
 from app.logger import logger
-from datetime import datetime
+from datetime import datetime, timezone
 
 def call_api(url: str, method: str = "GET", headers : dict = None, body: dict = None):
     response = (requests.get(url, headers=headers, params=body, timeout=10) if method == "GET"
@@ -56,8 +56,8 @@ def search_in_internet(query: str):
     payload = {
         "api_key": Config.TAVILY_API_KEY,
         "query": query,
-        "search_depth": "basic",
-        "max_results": 5
+        "search_depth": Config.TAVILY_SEARCH_DEPTH,
+        "max_results": Config.TAVILY_MAX_RESULTS
     }
 
     response = call_api("https://api.tavily.com/search", "POST", body=payload)
@@ -68,10 +68,11 @@ def search_in_internet(query: str):
 
 @tool
 def get_current_time():
-    """Get the current system date and time.
+    """Get the current date and time in UTC.
 
     Use this tool when you need to know the current date or time,
     for example, to answer questions about what time or date it is.
-    Returns the result as a string in YYYY-MM-DD HH:MM:SS format.
+    Returns the result as a string in YYYY-MM-DD HH:MM:SS UTC format;
+    convert it to the local time of the airport when needed.
     """
-    return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")

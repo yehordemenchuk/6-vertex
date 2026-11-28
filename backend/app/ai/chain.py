@@ -1,7 +1,6 @@
 import json
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from langchain.agents import create_agent
 from langchain.agents.structured_output import ToolStrategy
@@ -43,16 +42,9 @@ llm = AutoToolChoiceChatOpenAI(**llm_kwargs)
 FINALIZE_MESSAGE = "Return your final answer now by calling the AskResponse tool. Do not answer with plain text."
 
 def current_time_line() -> str:
-    """Current time set by code for every request, so the model never depends on remembering get_current_time."""
-    try:
-        now = datetime.now(ZoneInfo(Config.AIRPORT_TIMEZONE))
-        zone = Config.AIRPORT_TIMEZONE
-    except ZoneInfoNotFoundError:
-        logger.warning(f"Time zone {Config.AIRPORT_TIMEZONE} not found (install tzdata), using server local time")
-        now = datetime.now().astimezone()
-        zone = f"UTC{now.strftime('%z')}"
-
-    return f"Current time: {now.strftime('%Y-%m-%d %H:%M')} ({zone})"
+    """Current time in UTC, set by code for every request. UTC because the assistant serves any airport:
+    the model converts it to the local time of the airport the passenger is at."""
+    return f"Current time: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M')} UTC"
 
 class Chain:
     def __init__(self, checkpointer: SqliteSaver):
