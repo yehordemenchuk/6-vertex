@@ -169,9 +169,12 @@ def verify_response(response: AskResponse, question: str, messages: list,
     if response.status in ("unknown", "conflict") and not response.fallback_contact:
         response.fallback_contact = DEFAULT_FALLBACK_CONTACT
 
-    # 6. Flight date decides which law applies: a reported disruption without a date always asks for it.
-    #    Everything else about ask_for is decided by the model (system prompt, section 6).
-    if flight and flight.get("disruption") and not flight.get("date"):
+    # 6. Flight date decides which law applies.
+    #    A date in the flight details is known: never ask for it again.
+    #    A reported disruption without a date always asks for it. Otherwise the model decides (system prompt, section 6).
+    if flight and flight.get("date"):
+        response.ask_for = None
+    elif flight and flight.get("disruption"):
         response.ask_for = ["flight_date"]
     elif not response.ask_for:
         response.ask_for = None
