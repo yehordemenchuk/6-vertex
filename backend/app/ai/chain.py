@@ -55,10 +55,10 @@ tools = [
 ]
 
 llm = ChatOpenAI(
-    name=Config.MODEL_NAME,
+    model=Config.MODEL_NAME,
     api_key=Config.OPENAI_API_KEY,
     base_url=Config.OPENAI_API_BASE,
-    temperature=0.1,
+    temperature=0.7
 )
 
 class Chain:
