@@ -3,6 +3,7 @@ import threading
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
+import openai
 from langchain.agents import create_agent
 from langchain.agents.structured_output import ToolStrategy
 from langchain_core.messages import HumanMessage
@@ -12,18 +13,22 @@ from app.ai.misc import read_txt
 from app.ai.models_integration import AutoToolChoiceChatOpenAI
 from app.ai.tools import search_in_internet, get_current_time
 from app.ai.tools.community_tools import build_community_tool
+from app.ai.timeline import build_timeline
 from app.ai.tools.retriever_tools import retriever_tool
 from app.ai.verifier import OUT_OF_SCOPE, verify_response
 from app.config import Config
-from app.exception.agent_exceptions import AgentError
+from app.exception.agent_exceptions import AgentBusyError, AgentError
 from app.logger import logger
-from app.schemas import MessageResponse, AskResponse
+from app.schemas import MessageResponse, AskResponse, TimelineFacts, TimelineResponse
 from app.utils.guard_util import contains_code, strip_code
 from app.utils.language_util import detect_answer_language, detect_language, language_allowed
 from app.utils.law_util import applicable_law_line, parse_flight_date
 from app.utils.privacy_util import mask_pii
 
 SYSTEM_PROMPT = read_txt(Config.SYSTEM_PROMPT_PATH)
+
+# Timeline mode: the same rules plus the timeline task (prompt/timeline_prompt.txt)
+TIMELINE_PROMPT = SYSTEM_PROMPT + "\n\n---\n\n" + read_txt(Config.TIMELINE_PROMPT_PATH)
 
 tools = [
     get_current_time,
@@ -62,6 +67,13 @@ LANGUAGE_MESSAGE = (
     "via the AskResponse tool."
 )
 
+TIMELINE_TASK = "Collect the timeline facts for this flight and return them by calling the TimelineFacts tool."
+
+TIMELINE_FINALIZE = "Return the timeline facts now by calling the TimelineFacts tool. Do not answer with plain text."
+
+# Provider errors after which the request can simply be repeated: answered with 503
+PROVIDER_UNAVAILABLE = (openai.RateLimitError, openai.APIConnectionError, openai.InternalServerError)
+
 # Marks correction messages: they are kept in the session for the model but hidden from the chat history
 INTERNAL = {"internal": True}
 
@@ -75,6 +87,9 @@ class Chain:
         # Serializes writes to the shared community thread (read-modify-write of one checkpoint)
         self.community_lock = threading.Lock()
 
+        # The provider limits parallel requests: one slot per running agent call
+        self.llm_slots = threading.BoundedSemaphore(Config.LLM_MAX_PARALLEL)
+
         self.agent = create_agent(
             model=llm,
             tools=tools + [build_community_tool(self.get_community_posts)],
@@ -82,6 +97,28 @@ class Chain:
             checkpointer=checkpointer,
             response_format=ToolStrategy(AskResponse),
         )
+
+        # Stateless: a timeline is built from scratch for every request, so no checkpointer
+        self.timeline_agent = create_agent(
+            model=llm,
+            tools=tools + [build_community_tool(self.get_community_posts)],
+            system_prompt=TIMELINE_PROMPT,
+            response_format=ToolStrategy(TimelineFacts),
+        )
+
+    def limited(self, run):
+        """Runs one agent call in a free model slot; 503 (AgentBusyError) if none frees up in time
+        or the provider is unavailable."""
+        if not self.llm_slots.acquire(timeout=Config.LLM_QUEUE_SECONDS):
+            raise AgentBusyError("The assistant is busy right now. Please try again in a moment.")
+
+        try:
+            return run()
+        except PROVIDER_UNAVAILABLE as e:
+            logger.error(f"Model provider unavailable: {e!r}")
+            raise AgentBusyError("The AI service is unavailable right now. Please try again in a moment.") from e
+        finally:
+            self.llm_slots.release()
 
     @staticmethod
     def build_message(question: str, lang: Optional[str], flight: Optional[dict],
@@ -105,7 +142,7 @@ class Chain:
         return "\n\n".join(parts)
 
     def invoke_agent(self, content: str, session_uuid: str, internal: bool = False) -> dict:
-        return self.agent.invoke({
+        return self.limited(lambda: self.agent.invoke({
                 "messages": [
                     HumanMessage(content=content, additional_kwargs=INTERNAL if internal else {})
                 ]
@@ -116,7 +153,7 @@ class Chain:
                 },
                 "recursion_limit": 20,
             }
-        )
+        ))
 
     def run_agent(self, content: str, session_uuid: str, internal: bool = False) -> dict:
         result = self.invoke_agent(content, session_uuid, internal)
@@ -178,6 +215,32 @@ class Chain:
 
         return response
 
+    def get_timeline(self, flight: dict, lang: str) -> TimelineResponse:
+        content = "\n\n".join([
+            current_time_line(),
+            f"Answer in language: {lang}",
+            f"Flight details provided by the passenger: {json.dumps(flight, ensure_ascii=False)}",
+            TIMELINE_TASK,
+        ])
+
+        config = {"recursion_limit": 30}
+
+        result = self.limited(lambda: self.timeline_agent.invoke(
+            {"messages": [HumanMessage(content=content)]}, config=config))
+
+        if result.get("structured_response") is None:
+            logger.warning("No structured timeline, asking the model to return it via the TimelineFacts tool")
+
+            result = self.limited(lambda: self.timeline_agent.invoke(
+                {"messages": result["messages"] + [HumanMessage(content=TIMELINE_FINALIZE)]}, config=config))
+
+        facts = result.get("structured_response")
+
+        if facts is None:
+            raise AgentError("The assistant did not return the timeline")
+
+        return build_timeline(facts, result["messages"], lang)
+
     @staticmethod
     def community_config() -> dict:
         return {"configurable": {"thread_id": Config.COMMUNITY_SESSION_UUID}}
@@ -199,7 +262,7 @@ class Chain:
 
         return {"text": text, "airport": airport, "posted_at": posted_at}
 
-    def get_community_posts(self, airport: Optional[str] = None, max_age_hours: Optional[int] = None,
+    def get_community_posts(self, airport: Optional[str] = None, max_age_hours: Optional[float] = None,
                             limit: Optional[int] = None) -> list[dict]:
         """Community posts, newest first. user_uuid is never returned."""
         messages = self.agent.get_state(self.community_config()).values.get("messages", [])

@@ -20,6 +20,10 @@ class Config:
     LLM_TIMEOUT_SECONDS = float(os.getenv("LLM_TIMEOUT_SECONDS", "40"))
     # Hard limit for one /ask request (spec: answer within 60 s)
     ASK_TIMEOUT_SECONDS = float(os.getenv("ASK_TIMEOUT_SECONDS", "55"))
+    # The model provider limits parallel requests (Perun: 4). Agent runs above it wait for a free slot
+    # up to LLM_QUEUE_SECONDS, then the request gets 503.
+    LLM_MAX_PARALLEL = int(os.getenv("LLM_MAX_PARALLEL", "4"))
+    LLM_QUEUE_SECONDS = float(os.getenv("LLM_QUEUE_SECONDS", "15"))
 
     LANGCHAIN_API_KEY = os.getenv("LANGCHAIN_API_KEY")
     LANGCHAIN_PROJECT = os.getenv("LANGCHAIN_PROJECT")
@@ -40,11 +44,16 @@ class Config:
 
     # Shared checkpointer thread for passenger reports (queues, taxi sharing, ...)
     COMMUNITY_SESSION_UUID = os.getenv("COMMUNITY_SESSION_UUID", "123")
-    # The agent only sees recent reports: queues and rides get outdated fast
-    COMMUNITY_MAX_AGE_HOURS = int(os.getenv("COMMUNITY_MAX_AGE_HOURS", "24"))
+    # Only recent reports reach the agent and the board: queues change within an hour,
+    # ride sharing within a few hours. Older reports are not shown at all.
+    COMMUNITY_MAX_AGE_HOURS = float(os.getenv("COMMUNITY_MAX_AGE_HOURS", "3"))
+    # A queue or crowd report older than this is treated as outdated (system prompt 8a, /timeline)
+    COMMUNITY_QUEUE_FRESH_MINUTES = int(os.getenv("COMMUNITY_QUEUE_FRESH_MINUTES", "60"))
     COMMUNITY_MAX_POSTS = int(os.getenv("COMMUNITY_MAX_POSTS", "50"))
 
     SYSTEM_PROMPT_PATH = os.path.join("prompt", "system_prompt.txt")
+
+    TIMELINE_PROMPT_PATH = os.path.join("prompt", "timeline_prompt.txt")
 
     GUARD_PATTERNS_PATH = os.path.join("prompt", "guard_patterns.txt")
 

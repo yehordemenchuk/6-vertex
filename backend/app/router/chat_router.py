@@ -7,8 +7,8 @@ from app.ai.chain import Chain
 from app.config import Config
 from app.logger import logger
 from app.deps.ai import get_chain
-from app.exception.agent_exceptions import AgentError
-from app.schemas import ChatQuestionRequest, MessageResponse, AskRequest, AskResponse
+from app.exception.agent_exceptions import AgentBusyError, AgentError
+from app.schemas import ChatQuestionRequest, MessageResponse, AskRequest, AskResponse, TimelineRequest, TimelineResponse
 
 chat_router = APIRouter(prefix="/chat",tags=["Chat"])
 
@@ -30,6 +30,9 @@ def run_with_timeout(func, *args):
         return future.result(timeout=Config.ASK_TIMEOUT_SECONDS)
     except FutureTimeoutError:
         raise HTTPException(status_code=504, detail="The assistant took too long to answer. Please try again.")
+    except AgentBusyError as e:
+        logger.warning(f"Assistant busy: {e}")
+        raise HTTPException(status_code=503, detail=str(e))
     except AgentError as e:
         logger.error(f"Agent error: {e}")
         raise HTTPException(status_code=502, detail=str(e))
@@ -69,3 +72,13 @@ def ask(ask_request: AskRequest, chain: Chain = Depends(get_chain)):
                             session_uuid,
                             ask_request.lang,
                             flight or None)
+
+# Personal timeline for one flight: countdown, time at the gate, free time, what is open now, transport
+@ask_router.post("/timeline", response_model=TimelineResponse, response_model_exclude_none=True, status_code=200)
+def timeline(timeline_request: TimelineRequest, chain: Chain = Depends(get_chain)):
+    flight = timeline_request.flight.model_dump(by_alias=True, exclude_none=True)
+
+    if not flight.get("number", "").strip():
+        raise HTTPException(status_code=422, detail="Invalid request: flight.number is required")
+
+    return run_with_timeout(chain.get_timeline, flight, timeline_request.lang)

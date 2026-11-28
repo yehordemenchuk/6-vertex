@@ -52,6 +52,12 @@ class SourceItem(BaseModel):
     authority: Literal["official", "secondary"] = Field(description="official = airport, authority, EU legal text, airline, transport operator; everything else = secondary")
     kind: Literal["legal", "operational", "general"] = Field(default="general", description="legal = law; operational = airport/airline/transport facts; general = anything else")
 
+class StaffCard(BaseModel):
+    """'Show this to staff': the passenger turns the phone to airport or airline staff."""
+    lang: str = Field(description="ISO 639-1 code of the language the staff at this airport speak (the official language of the airport's country)")
+    text: str = Field(description="2-4 short first-person sentences in that language: who the passenger is, what happened, what they need. Only facts the passenger stated.")
+    legal_refs: list[str] = Field(default_factory=list, description="Numbers of the regulations cited in sources that apply, e.g. ['261/2004', '1107/2006']")
+
 class AskResponse(BaseModel):
     answer: str = Field(description="Passenger-facing answer with inline citations like [1]. No Sources block inside.")
     status: Literal["answered", "unknown", "conflict", "refused"] = Field(description="answered = backed by sources; unknown = no evidence; conflict = sources disagree; refused = request refused")
@@ -62,8 +68,12 @@ class AskResponse(BaseModel):
     coverage: Optional[Literal["good", "partial", "none"]] = Field(default=None, description="How well the sources cover this question for this airport")
     coverage_note: Optional[str] = Field(default=None, description="What exactly is not covered, if coverage is partial or none")
     ask_for: Optional[list[Literal["flight_date"]]] = Field(default=None, description="['flight_date'] if the flight date is needed to answer precisely")
+    staff_card: Optional[StaffCard] = Field(default=None, description="Card to show airport or airline staff when the passenger needs their help and does not speak the local language (system prompt, section 6a)")
 
 class CommunityPostRequest(BaseModel):
+    # Whitespace is stripped before the length check: a post of only spaces is rejected with 422
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     text: str = Field(min_length=1, max_length=500)
     # 3-letter IATA code, e.g. "KSC"
     airport: str = Field(pattern=r"^[A-Za-z]{3}$")
@@ -73,3 +83,102 @@ class CommunityPostResponse(BaseModel):
     text: str
     airport: str
     posted_at: str
+
+# ---------- Personal timeline (POST /timeline) ----------
+
+class TimelineRequest(BaseModel):
+    flight: FlightInfo = Field(description="number is required; date (YYYY-MM-DD) defaults to today at the departure airport")
+    lang: Lang = "en"
+
+# What the model collects with its tools. Every fact points to a source by id; code checks the receipts
+# and does all the arithmetic (countdown, time at the gate, free time, what is open now).
+
+class TimelineQueue(BaseModel):
+    minutes: int = Field(ge=0, description="Waiting time at security in minutes, as written in a passenger report")
+    posted_at: str = Field(description="Time of that report exactly as shown by community_reports: 'YYYY-MM-DD HH:MM'")
+    source_id: str
+
+class TimelineService(BaseModel):
+    name: str
+    location: Literal["airside", "landside", "unknown"] = "unknown"
+    opens: str = Field(default="", description="HH:MM local time, as in the source")
+    closes: str = Field(default="", description="HH:MM local time, as in the source")
+    days_note: str = Field(default="", description="Days or season the hours apply to, in the answer language, if the source says")
+    source_id: str
+
+class TimelineTransport(BaseModel):
+    mode: str = Field(description="bus, train, tram, taxi... in the answer language")
+    line: str = ""
+    destination: str = Field(default="", description="Where it goes, e.g. the city centre stop")
+    duration_minutes: Optional[int] = Field(default=None, ge=0)
+    note: str = Field(default="", description="Short note in the answer language, e.g. frequency or where to buy a ticket")
+    source_id: str
+
+class TimelineFacts(BaseModel):
+    flight_number: str
+    from_iata: str = ""
+    to_iata: str = ""
+    from_city: str = ""
+    to_city: str = ""
+    airport_timezone: str = Field(default="", description="IANA time zone of the departure airport, e.g. Europe/Bratislava")
+    departure_local: str = Field(default="", description="Scheduled departure, local time: 'YYYY-MM-DD HH:MM'")
+    departure_estimated_local: str = Field(default="", description="Estimated departure if a source gives a new time: 'YYYY-MM-DD HH:MM'")
+    departure_kind: Literal["live", "schedule", "unknown"] = Field(default="unknown", description="live = current flight status page; schedule = timetable")
+    departure_source_id: str = ""
+    gate: str = ""
+    gate_source_id: str = ""
+    gate_close_minutes: Optional[int] = Field(default=None, ge=0, description="How many minutes before departure the gate closes (airline or airport rule)")
+    gate_close_source_id: str = ""
+    security_queue: Optional[TimelineQueue] = None
+    services: list[TimelineService] = Field(default_factory=list)
+    transport: list[TimelineTransport] = Field(default_factory=list)
+    not_confirmed: list[str] = Field(default_factory=list, description="What could not be confirmed, short items in the answer language")
+    sources: list[SourceItem] = Field(default_factory=list)
+    lang: str = Field(description="ISO 639-1 code of the language of all texts")
+
+class TimelineFlight(BaseModel):
+    number: str
+    from_iata: str = ""
+    to_iata: str = ""
+    from_city: str = ""
+    to_city: str = ""
+    timezone: str = ""
+    departure_local: Optional[str] = Field(default=None, description="Scheduled departure, local ISO time")
+    estimated_local: Optional[str] = Field(default=None, description="Estimated departure, local ISO time")
+    kind: Literal["live", "schedule", "unknown"] = "unknown"
+    source_id: Optional[str] = None
+    gate: Optional[str] = None
+    gate_source_id: Optional[str] = None
+
+class TimelineQueueOut(BaseModel):
+    minutes: int
+    age_minutes: int = Field(description="How long ago the passenger posted it")
+    source_id: str
+
+class TimelineGate(BaseModel):
+    be_at_gate_local: str = Field(description="HH:MM local: departure minus gate_close_minutes")
+    gate_close_minutes: int
+    source_id: str
+
+class TimelineOpenService(BaseModel):
+    name: str
+    location: Literal["airside", "landside", "unknown"] = "unknown"
+    until_local: str = Field(description="HH:MM local closing time")
+    days_note: str = ""
+    source_id: str
+
+class TimelineResponse(BaseModel):
+    status: Literal["answered", "unknown"] = Field(description="answered = departure time confirmed by a source")
+    lang: str
+    now_local: Optional[str] = Field(default=None, description="Current local time at the departure airport, ISO")
+    flight: TimelineFlight
+    minutes_to_departure: Optional[int] = None
+    phase: Literal["before_departure", "departed", "unknown"] = "unknown"
+    security_queue: Optional[TimelineQueueOut] = None
+    gate: Optional[TimelineGate] = None
+    free_minutes: Optional[int] = Field(default=None, description="Minutes left until the time at the gate, minus the security queue")
+    open_now: list[TimelineOpenService] = Field(default_factory=list)
+    transport: list[TimelineTransport] = Field(default_factory=list)
+    not_confirmed: list[str] = Field(default_factory=list)
+    unverified: list[str] = Field(default_factory=list, description="Facts removed by the receipt check, as keys: departure, gate, gate_close, queue, service:<name>, transport:<line>")
+    sources: list[SourceItem] = Field(default_factory=list)

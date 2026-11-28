@@ -6,7 +6,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.ai.chain import Chain
-from app.exception.agent_exceptions import AgentError
+from app.exception.agent_exceptions import AgentBusyError, AgentError
 from app.logger import logger
 from app.ai.misc import setup_tracer
 from app.config import Config
@@ -40,6 +40,10 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
     logger.exception("Unhandled error")
     return JSONResponse({"error": "Internal server error"}, status_code=500)
 
+async def agent_busy_exception_handler(request: Request, exc: AgentBusyError):
+    logger.warning(f"Assistant busy: {exc}")
+    return JSONResponse({"error": str(exc)}, status_code=503)
+
 def build_app(title: str):
     migrate_chat_sessions()
 
@@ -57,6 +61,7 @@ def build_app(title: str):
     app.add_exception_handler(StarletteHTTPException, http_exception_handler)
     app.add_exception_handler(RequestValidationError, validation_exception_handler)
     app.add_exception_handler(AgentError, agent_exception_handler)
+    app.add_exception_handler(AgentBusyError, agent_busy_exception_handler)
     app.add_exception_handler(Exception, unhandled_exception_handler)
 
     app.add_middleware(

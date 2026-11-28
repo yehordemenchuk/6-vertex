@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from typing import Callable
 
 from langchain_core.tools import tool
@@ -10,6 +11,10 @@ COMMUNITY_TOOL_NAME = "community_reports"
 
 def community_source_url(airport: str) -> str:
     return f"{Config.REST_ADDRESS}/community?airport={airport}"
+
+def age_minutes(posted_at: str) -> int:
+    """Minutes since a report was posted (posted_at is ISO 8601 with time zone)."""
+    return max(0, int((datetime.now(timezone.utc) - datetime.fromisoformat(posted_at)).total_seconds() // 60))
 
 def build_community_tool(read_posts: Callable[..., list[dict]]):
     """read_posts(airport=..., max_age_hours=..., limit=...) -> posts newest first: {text, airport, posted_at}.
@@ -39,9 +44,11 @@ def build_community_tool(read_posts: Callable[..., list[dict]]):
         posts = [post for post in posts if post not in injected]
 
         if not posts:
-            return f"No passenger reports for {code} in the last {Config.COMMUNITY_MAX_AGE_HOURS} hours."
+            return f"No passenger reports for {code} in the last {Config.COMMUNITY_MAX_AGE_HOURS:g} hours."
 
-        lines = [f"[{post['posted_at'][:16].replace('T', ' ')} UTC] {post['text']}" for post in posts]
+        # The age is computed by code, so the model does not have to work it out from the timestamps
+        lines = [f"[{post['posted_at'][:16].replace('T', ' ')} UTC, {age_minutes(post['posted_at'])} min ago] {post['text']}"
+                 for post in posts]
 
         return "\n".join([
             f"Source: Passenger reports at {code} (unverified, posted by other passengers)",

@@ -11,8 +11,10 @@ from app.ai.tools.community_tools import COMMUNITY_TOOL_NAME
 from app.ai.tools.retriever_tools import KB_SOURCES_BY_URL, normalize_url
 from app.config import Config
 from app.logger import logger
-from app.schemas import AskResponse, SourceItem
+from app.schemas import AskResponse, SourceItem, StaffCard
 from app.utils.guard_util import looks_like_manipulation
+from app.utils.language_util import detect_language
+from app.utils.privacy_util import mask_pii
 from app.utils.law_util import REG_261_URL, REG_2202_URL, law_urls, parse_flight_date, reform_applies
 
 # "Every answer has a receipt": checks done in code after the agent answered, not only by the prompt.
@@ -66,7 +68,9 @@ def collect_tool_sources(messages: list) -> dict[str, dict]:
                 meta = KB_SOURCES_BY_URL.get(normalize_url(url))
 
                 if meta:
-                    known[normalize_url(url)] = meta
+                    # The retrieved text is kept as a receipt for values (times, minutes), see value_in_source
+                    previous = known.get(normalize_url(url), {}).get("text", "")
+                    known[normalize_url(url)] = {**meta, "text": f"{previous}\n{message.content}"}
 
         elif message.name == COMMUNITY_TOOL_NAME:
             header = {}
@@ -80,9 +84,12 @@ def collect_tool_sources(messages: list) -> dict[str, dict]:
                     "title": header.get("Source", "Passenger reports"),
                     "url": header["URL"],
                     "last_updated": header.get("Updated", ""),
+                    "text": str(message.content),
                     "attribution": "Passenger reports (unverified)",
                     "authority": "secondary",
                     "kind": "general",
+                    # Unverified reports by other passengers (system prompt, section 8a)
+                    "confidence": "low",
                 }
 
         elif message.name == "search_in_internet":
@@ -106,25 +113,12 @@ def collect_tool_sources(messages: list) -> dict[str, dict]:
 
     return known
 
-def verify_response(response: AskResponse, question: str, messages: list,
-                    lang: Optional[str] = None, flight: Optional[dict] = None,
-                    answer_lang: Optional[str] = None) -> AskResponse:
-    # 1. Receipts: keep a source only if a tool returned its URL in this session,
-    #    and overwrite url/title/last_updated/attribution/kind with data, not with what the model wrote.
-    known = collect_tool_sources(messages)
-
-    flight_date = parse_flight_date(flight.get("date")) if flight else None
-
-    # The law line in the message is written by the system from docs/sources.json: its URLs are receipts too
-    for url in law_urls(flight_date):
-        meta = KB_SOURCES_BY_URL.get(normalize_url(url))
-
-        if meta:
-            known.setdefault(normalize_url(url), meta)
-
+def verify_sources(sources: list[SourceItem], known: dict[str, dict]) -> list[SourceItem]:
+    """Receipts: keep a source only if a tool returned its URL in this session,
+    and overwrite url/title/last_updated/attribution/kind with data, not with what the model wrote."""
     verified, seen_urls = [], set()
 
-    for source in response.sources:
+    for source in sources:
         key = normalize_url(source.url)
         meta = known.get(key)
 
@@ -149,7 +143,29 @@ def verify_response(response: AskResponse, question: str, messages: list,
         if meta["authority"] in ("official", "secondary"):
             source.authority = meta["authority"]
 
+        if meta.get("confidence"):
+            source.confidence = meta["confidence"]
+
         verified.append(source)
+
+    return verified
+
+def verify_response(response: AskResponse, question: str, messages: list,
+                    lang: Optional[str] = None, flight: Optional[dict] = None,
+                    answer_lang: Optional[str] = None) -> AskResponse:
+    # 1. Receipts (see verify_sources)
+    known = collect_tool_sources(messages)
+
+    flight_date = parse_flight_date(flight.get("date")) if flight else None
+
+    # The law line in the message is written by the system from docs/sources.json: its URLs are receipts too
+    for url in law_urls(flight_date):
+        meta = KB_SOURCES_BY_URL.get(normalize_url(url))
+
+        if meta:
+            known.setdefault(normalize_url(url), meta)
+
+    verified = verify_sources(response.sources, known)
 
     response.sources = verified
 
@@ -210,7 +226,50 @@ def verify_response(response: AskResponse, question: str, messages: list,
     elif not response.ask_for:
         response.ask_for = None
 
+    # 8. "Show this to staff" card (system prompt, section 6a)
+    response.staff_card = verify_staff_card(response)
+
     return response
+
+def verify_staff_card(response: AskResponse) -> Optional[StaffCard]:
+    card = response.staff_card
+
+    if card is None:
+        return None
+
+    # No card for refusals, and none when the staff language is the passenger's own: there is no barrier
+    if response.status == "refused" or not card.text.strip():
+        return None
+
+    found = detect_language(card.text, card.lang)
+
+    if found and found != card.lang:
+        logger.warning(f"Staff card declared '{card.lang}' but written in '{found}', lang corrected")
+        card.lang = found
+
+    if card.lang == response.lang:
+        return None
+
+    card.text = mask_pii(card.text.strip())
+
+    # A legal reference stays only if that regulation is a verified source of this answer
+    cited = [f"{s.title} {s.url}" for s in response.sources if s.kind == "legal"]
+
+    card.legal_refs = [ref for ref in card.legal_refs if regulation_cited(ref, cited)]
+
+    return card
+
+def regulation_cited(ref: str, cited: list[str]) -> bool:
+    """'261/2004' (or '2026/2202') matches a source whose title has the same number,
+    or whose URL has it in either order ('.../2004/261/oj')."""
+    match = re.search(r"(\d{1,4})/(\d{1,4})", ref)
+
+    if not match:
+        return False
+
+    a, b = match.groups()
+
+    return any(f"{a}/{b}" in text or f"/{b}/{a}" in text or f"/{a}/{b}" in text for text in cited)
 
 def enforce_refused(response: AskResponse):
     # Wording of the refusal is the model's job (system prompt). Code only guarantees the structure:
