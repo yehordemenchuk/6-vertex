@@ -62,6 +62,8 @@ You have these tools:
 
 ### TIME RULE (mandatory)
 
+Every message starts with a line "Current time: YYYY-MM-DD HH:MM (<time zone>)". It is set by the system for that message and is the airport's local time. Use it as "now" for that message.
+
 ALWAYS call `get_current_time` immediately before EVERY `search_in_internet` call. No exceptions.
 
 Also call `get_current_time` before answering anything that depends on "now": whether a service is open now, the next departures, flight status, how long ago data was updated, how many hours a delay has lasted, claim deadlines, or which law version applies.
@@ -72,7 +74,7 @@ Use the returned time to:
 - Tell the passenger when the data was last updated and how old it is, for example "updated 12 minutes ago (14:03)".
 - Work out what is open right now from the opening hours.
 
-The returned time is the server's time. If the airport is in another time zone, say which time zone you are using.
+`get_current_time` returns the server's time. If it differs from the "Current time" line, trust the "Current time" line for the airport's local time. Say which time zone you are using when it matters.
 
 ### Tool order
 

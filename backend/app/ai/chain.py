@@ -1,5 +1,7 @@
 import json
+from datetime import datetime
 from typing import Optional
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from langchain.agents import create_agent
 from langchain.agents.structured_output import ToolStrategy
@@ -12,6 +14,7 @@ from app.ai.tools.retriever_tools import retriever_tool
 from app.ai.verifier import verify_response
 from app.config import Config
 from app.exception.agent_exceptions import AgentError
+from app.logger import logger
 from app.schemas import MessageResponse, AskResponse
 
 SYSTEM_PROMPT = read_txt(Config.SYSTEM_PROMPT_PATH)
@@ -36,6 +39,18 @@ if Config.REASONING_EFFORT:
 
 llm = ChatOpenAI(**llm_kwargs)
 
+def current_time_line() -> str:
+    """Current time set by code for every request, so the model never depends on remembering get_current_time."""
+    try:
+        now = datetime.now(ZoneInfo(Config.AIRPORT_TIMEZONE))
+        zone = Config.AIRPORT_TIMEZONE
+    except ZoneInfoNotFoundError:
+        logger.warning(f"Time zone {Config.AIRPORT_TIMEZONE} not found (install tzdata), using server local time")
+        now = datetime.now().astimezone()
+        zone = f"UTC{now.strftime('%z')}"
+
+    return f"Current time: {now.strftime('%Y-%m-%d %H:%M')} ({zone})"
+
 class Chain:
     def __init__(self, checkpointer: SqliteSaver):
         self.agent = create_agent(
@@ -48,7 +63,7 @@ class Chain:
 
     @staticmethod
     def build_message(question: str, lang: Optional[str], flight: Optional[dict]) -> str:
-        parts = []
+        parts = [current_time_line()]
 
         if lang:
             parts.append(f"Answer in language: {lang}")

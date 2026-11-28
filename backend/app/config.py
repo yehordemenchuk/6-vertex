@@ -14,6 +14,9 @@ class Config:
         "OPENAI_API_BASE", "https://api.openai.com/v1"
     )
 
+    # Time zone of the airport: the current time sent to the agent is in this zone
+    AIRPORT_TIMEZONE = os.getenv("AIRPORT_TIMEZONE", "Europe/Bratislava")
+
     TEMPERATURE = float(os.getenv("TEMPERATURE", "0.1"))
     # Empty value = do not send reasoning_effort (some OpenAI-compatible providers reject it)
     REASONING_EFFORT = os.getenv("REASONING_EFFORT", "low").strip() or None
