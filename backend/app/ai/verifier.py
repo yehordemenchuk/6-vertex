@@ -19,6 +19,9 @@ from app.utils.law_util import REG_261_URL, REG_2202_URL, law_urls, parse_flight
 
 DEFAULT_FALLBACK_CONTACT = "Airport information desk or your airline"
 
+# guard of a refusal for a request outside the assistant's domain (system prompt, section 1a)
+OUT_OF_SCOPE = "out_of_scope"
+
 def build_sources_block(file_path: str) -> re.Pattern:
     headers = "|".join(re.escape(h) for h in read_lines(file_path))
 
@@ -211,9 +214,15 @@ def verify_response(response: AskResponse, question: str, messages: list,
 
 def enforce_refused(response: AskResponse):
     # Wording of the refusal is the model's job (system prompt). Code only guarantees the structure:
-    # a guard reason and a legal source.
+    # a guard reason, and a legal source for refused rights questions.
     if not response.guard:
         response.guard = "refused_by_policy"
+
+    # A request outside the domain (code, homework, other topics) has nothing to cite
+    if response.guard == OUT_OF_SCOPE:
+        response.sources = []
+        response.answer = re.sub(r"\s?\[\d+\]", "", response.answer)
+        return
 
     if not any(s.kind == "legal" for s in response.sources):
         add_kb_source(response, REG_261_URL)

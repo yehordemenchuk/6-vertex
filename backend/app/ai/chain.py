@@ -13,12 +13,13 @@ from app.ai.models_integration import AutoToolChoiceChatOpenAI
 from app.ai.tools import search_in_internet, get_current_time
 from app.ai.tools.community_tools import build_community_tool
 from app.ai.tools.retriever_tools import retriever_tool
-from app.ai.verifier import verify_response
+from app.ai.verifier import OUT_OF_SCOPE, verify_response
 from app.config import Config
 from app.exception.agent_exceptions import AgentError
 from app.logger import logger
 from app.schemas import MessageResponse, AskResponse
-from app.utils.language_util import detect_language
+from app.utils.guard_util import contains_code, strip_code
+from app.utils.language_util import detect_answer_language, detect_language, language_allowed
 from app.utils.law_util import applicable_law_line, parse_flight_date
 from app.utils.privacy_util import mask_pii
 
@@ -46,6 +47,23 @@ llm = AutoToolChoiceChatOpenAI(**llm_kwargs)
 
 # Sent once in the same session if the model answered with plain text instead of the AskResponse tool
 FINALIZE_MESSAGE = "Return your final answer now by calling the AskResponse tool. Do not answer with plain text."
+
+# Corrections sent once in the same session when the checks after the answer fail.
+# They are instructions to the model, not passenger-facing texts: the model writes the new answer itself.
+OUT_OF_SCOPE_MESSAGE = (
+    "Your last answer contains program code. Writing, explaining or fixing code is outside your scope "
+    "(system prompt, section 1a). Return a new answer via the AskResponse tool: refuse briefly, say what you "
+    "can help with, status refused, guard out_of_scope, no sources, no code."
+)
+
+LANGUAGE_MESSAGE = (
+    "Your last answer is in language '{found}', but it must be in '{target}' (system prompt, section 1). "
+    "Return the same answer, with the same facts, citations, sources and status, written in '{target}', "
+    "via the AskResponse tool."
+)
+
+# Marks correction messages: they are kept in the session for the model but hidden from the chat history
+INTERNAL = {"internal": True}
 
 def current_time_line() -> str:
     """Current time in UTC, set by code for every request. UTC because the assistant serves any airport:
@@ -86,10 +104,10 @@ class Chain:
 
         return "\n\n".join(parts)
 
-    def invoke_agent(self, content: str, session_uuid: str) -> dict:
+    def invoke_agent(self, content: str, session_uuid: str, internal: bool = False) -> dict:
         return self.agent.invoke({
                 "messages": [
-                    {"role": "user", "content": content}
+                    HumanMessage(content=content, additional_kwargs=INTERNAL if internal else {})
                 ]
             },
             config={
@@ -100,26 +118,65 @@ class Chain:
             }
         )
 
-    def get_agent_response(self, question: str, session_uuid: str,
-                           lang: Optional[str] = None, flight: Optional[dict] = None) -> AskResponse:
-        answer_lang = detect_language(question)
+    def run_agent(self, content: str, session_uuid: str, internal: bool = False) -> dict:
+        result = self.invoke_agent(content, session_uuid, internal)
 
-        result = self.invoke_agent(self.build_message(question, lang, flight, answer_lang), session_uuid)
-
-        response = result.get("structured_response")
-
-        if response is None:
+        if result.get("structured_response") is None:
             # tool_choice is "auto", so the model may finish with plain text: ask once more in the same session
             logger.warning("No structured answer, asking the model to return it via the AskResponse tool")
 
-            result = self.invoke_agent(FINALIZE_MESSAGE, session_uuid)
+            result = self.invoke_agent(FINALIZE_MESSAGE, session_uuid, internal=True)
 
-            response = result.get("structured_response")
-
-        if response is None:
+        if result.get("structured_response") is None:
             raise AgentError("The assistant did not return a structured answer")
 
-        return verify_response(response, question, result["messages"], lang, flight, answer_lang)
+        return result
+
+    def get_agent_response(self, question: str, session_uuid: str,
+                           lang: Optional[str] = None, flight: Optional[dict] = None) -> AskResponse:
+        question_lang = detect_language(question, lang)
+
+        def answer(content: str, internal: bool = False) -> AskResponse:
+            result = self.run_agent(content, session_uuid, internal)
+
+            return verify_response(result["structured_response"], question, result["messages"],
+                                   lang, flight, question_lang)
+
+        response = answer(self.build_message(question, lang, flight, question_lang))
+
+        # 1. Scope: an answer with program code is out of the assistant's domain
+        if contains_code(response.answer):
+            logger.warning("Answer contains program code, asking the model to refuse it as out of scope")
+
+            response = answer(OUT_OF_SCOPE_MESSAGE, internal=True)
+
+        if contains_code(response.answer):
+            logger.error("Answer still contains program code, code removed")
+
+            response.answer = strip_code(response.answer)
+            response.status = "refused"
+            response.guard = OUT_OF_SCOPE
+            response.sources = []
+
+        # 2. Language: the answer must be in the language of the question or in the requested language
+        allowed = (question_lang, lang)
+        found = detect_answer_language(response.answer, question_lang or lang)
+
+        if not language_allowed(found, allowed):
+            target = question_lang or lang
+
+            logger.warning(f"Answer in '{found}', expected one of {[l for l in allowed if l]}: asking for '{target}'")
+
+            response = answer(LANGUAGE_MESSAGE.format(found=found, target=target), internal=True)
+            found = detect_answer_language(response.answer, question_lang or lang)
+
+            if not language_allowed(found, allowed):
+                logger.error(f"Answer still in '{found}' after the language correction")
+
+        if found and language_allowed(found, allowed):
+            response.lang = found
+
+        return response
 
     @staticmethod
     def community_config() -> dict:
@@ -184,7 +241,8 @@ class Chain:
         history = []
 
         for message in messages:
-            if not message.content:
+            # Correction messages (INTERNAL) are for the model only
+            if not message.content or (message.additional_kwargs or {}).get("internal"):
                 continue
 
             history.append(MessageResponse(
