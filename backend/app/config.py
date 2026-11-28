@@ -19,7 +19,7 @@ class Config:
     LANGCHAIN_ENDPOINT = os.getenv(
         "LANGCHAIN_ENDPOINT", "https://api.smith.langchain.com"
     )
-    LANGCHAIN_TRACING_V2 = os.getenv("LANGCHAIN_TRACING_V2", "true")
+    LANGCHAIN_TRACING_V2 = os.getenv("LANGCHAIN_TRACING_V2", "false")
 
     REST_ADDRESS = os.getenv("REST_ADDRESS", "http://localhost")
     EMBEDDINGS_MODEL_NAME = os.getenv(

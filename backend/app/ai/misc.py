@@ -42,7 +42,13 @@ def count_tokens_from_messages(messages):
     return total_tokens
 
 def setup_tracer():
-    os.environ['LANGCHAIN_API_KEY'] = Config.LANGCHAIN_API_KEY
-    os.environ['LANGCHAIN_ENDPOINT'] = Config.LANGCHAIN_ENDPOINT
-    os.environ['LANGCHAIN_PROJECT'] = Config.LANGCHAIN_PROJECT
-    os.environ['LANGCHAIN_TRACING_V2'] = Config.LANGCHAIN_TRACING_V2
+    settings = {
+        "LANGCHAIN_API_KEY": Config.LANGCHAIN_API_KEY,
+        "LANGCHAIN_ENDPOINT": Config.LANGCHAIN_ENDPOINT,
+        "LANGCHAIN_PROJECT": Config.LANGCHAIN_PROJECT,
+        "LANGCHAIN_TRACING_V2": Config.LANGCHAIN_TRACING_V2,
+    }
+
+    for key, value in settings.items():
+        if value is not None and str(value).strip():
+            os.environ[key] = str(value)

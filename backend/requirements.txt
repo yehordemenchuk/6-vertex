@@ -102,6 +102,5 @@ xxhash==4.0.1
 yarl==1.25.1
 zstandard==0.25.0
 fastapi-injectable
-twilio~=9.12.0
-APScheduler~=3.11.3
 pytest~=9.1.1
+email-validator
