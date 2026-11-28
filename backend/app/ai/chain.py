@@ -8,7 +8,6 @@ from langgraph.checkpoint.sqlite import SqliteSaver
 
 from app.ai.misc import read_txt
 from app.ai.tools import search_in_internet, get_current_time
-from app.ai.tools.mail_tools import send_email
 from app.ai.tools.retriever_tools import retriever_tool
 from app.config import Config
 from app.logger import logger
@@ -51,14 +50,13 @@ tools = [
     get_current_time,
     search_in_internet,
     retriever_tool,
-    send_email
 ]
 
 llm = ChatOpenAI(
-    name=Config.MODEL_NAME,
+    model=Config.MODEL_NAME,
     api_key=Config.OPENAI_API_KEY,
     base_url=Config.OPENAI_API_BASE,
-    temperature=0.1,
+    temperature=0.7
 )
 
 class Chain:
