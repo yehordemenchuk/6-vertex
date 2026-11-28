@@ -15,6 +15,7 @@ from app.schemas import AskResponse, SourceItem, StaffCard
 from app.utils.guard_util import looks_like_manipulation
 from app.utils.language_util import detect_language
 from app.utils.privacy_util import mask_pii
+from app.utils.source_util import domain_blocked, other_flight_in_text
 from app.utils.law_util import REG_261_URL, REG_2202_URL, law_urls, parse_flight_date, reform_applies
 
 # "Every answer has a receipt": checks done in code after the agent answered, not only by the prompt.
@@ -113,9 +114,11 @@ def collect_tool_sources(messages: list) -> dict[str, dict]:
 
     return known
 
-def verify_sources(sources: list[SourceItem], known: dict[str, dict]) -> list[SourceItem]:
+def verify_sources(sources: list[SourceItem], known: dict[str, dict],
+                   flight_number: Optional[str] = None) -> list[SourceItem]:
     """Receipts: keep a source only if a tool returned its URL in this session,
-    and overwrite url/title/last_updated/attribution/kind with data, not with what the model wrote."""
+    and overwrite url/title/last_updated/attribution/kind with data, not with what the model wrote.
+    With the passenger's flight number, a source about another flight with the same digits is dropped."""
     verified, seen_urls = [], set()
 
     for source in sources:
@@ -124,6 +127,16 @@ def verify_sources(sources: list[SourceItem], known: dict[str, dict]) -> list[So
 
         if not meta or key in seen_urls:
             logger.warning(f"Dropped unverified or duplicate source: {source.url}")
+            continue
+
+        # Rule 9: commercial flight trackers and travel agencies are never a source
+        if domain_blocked(meta["url"]):
+            logger.warning(f"Dropped blocked source (commercial tracker or agency): {meta['url']}")
+            continue
+
+        # Identifiers are compared exactly: 'W4 6158' is not the passenger's 'W6 6158'
+        if flight_number and meta.get("text") and other_flight_in_text(flight_number, meta["text"]):
+            logger.warning(f"Dropped source about another flight than {flight_number}: {meta['url']}")
             continue
 
         seen_urls.add(key)
@@ -165,7 +178,7 @@ def verify_response(response: AskResponse, question: str, messages: list,
         if meta:
             known.setdefault(normalize_url(url), meta)
 
-    verified = verify_sources(response.sources, known)
+    verified = verify_sources(response.sources, known, flight.get("number") if flight else None)
 
     response.sources = verified
 

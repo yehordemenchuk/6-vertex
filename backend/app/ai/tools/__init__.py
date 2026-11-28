@@ -6,6 +6,7 @@ from langchain_core.tools import tool
 
 from app.config import Config
 from app.logger import logger
+from app.utils.source_util import SEARCH_EXCLUDE_DOMAINS
 from datetime import datetime, timezone
 
 def call_api(url: str, method: str = "GET", headers : dict = None, body: dict = None):
@@ -57,7 +58,9 @@ def search_in_internet(query: str):
         "api_key": Config.TAVILY_API_KEY,
         "query": query,
         "search_depth": Config.TAVILY_SEARCH_DEPTH,
-        "max_results": Config.TAVILY_MAX_RESULTS
+        "max_results": Config.TAVILY_MAX_RESULTS,
+        # Commercial flight trackers and agencies are never a source (prompt/blocked_source_domains.txt)
+        "exclude_domains": SEARCH_EXCLUDE_DOMAINS,
     }
 
     response = call_api("https://api.tavily.com/search", "POST", body=payload)

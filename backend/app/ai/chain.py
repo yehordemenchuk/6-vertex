@@ -239,7 +239,7 @@ class Chain:
         if facts is None:
             raise AgentError("The assistant did not return the timeline")
 
-        return build_timeline(facts, result["messages"], lang)
+        return build_timeline(facts, result["messages"], lang, flight)
 
     @staticmethod
     def community_config() -> dict:

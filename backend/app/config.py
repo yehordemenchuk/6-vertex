@@ -58,3 +58,5 @@ class Config:
     GUARD_PATTERNS_PATH = os.path.join("prompt", "guard_patterns.txt")
 
     SOURCES_HEADERS_PATH = os.path.join("prompt", "sources_headers.txt")
+
+    BLOCKED_SOURCE_DOMAINS_PATH = os.path.join("prompt", "blocked_source_domains.txt")
