@@ -1,21 +1,45 @@
-import json
 import uuid
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeoutError
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 
 from app.ai.chain import Chain
+from app.config import Config
+from app.logger import logger
 from app.deps.ai import get_chain
+from app.exception.agent_exceptions import AgentError
 from app.schemas import ChatQuestionRequest, MessageResponse, AskRequest, AskResponse
 
 chat_router = APIRouter(prefix="/chat",tags=["Chat"])
 
 ask_router = APIRouter(tags=["Ask"])
 
-@chat_router.post("/", response_model=AskResponse, status_code=200)
+executor = ThreadPoolExecutor(max_workers=8)
+
+def run_with_timeout(func, *args):
+    future = executor.submit(func, *args)
+
+    # Errors are turned into HTTPException here (not in a global handler), so the response
+    # still passes the CORS middleware and the frontend can read {"error": "..."}.
+    try:
+        return future.result(timeout=Config.ASK_TIMEOUT_SECONDS)
+    except FutureTimeoutError:
+        raise HTTPException(status_code=504, detail="The assistant took too long to answer. Please try again.")
+    except AgentError as e:
+        logger.error(f"Agent error: {e}")
+        raise HTTPException(status_code=502, detail=str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception("Error while answering")
+        raise HTTPException(status_code=500, detail="Internal server error")
+
+@chat_router.post("/", response_model=AskResponse, response_model_exclude_none=True, status_code=200)
 def get_chat_response(chat_question_request: ChatQuestionRequest,
                       chain: Chain = Depends(get_chain)):
-    return chain.get_agent_response(chat_question_request.question,
-                                    chat_question_request.session_uuid)
+    return run_with_timeout(chain.get_agent_response,
+                            chat_question_request.question,
+                            chat_question_request.session_uuid)
 
 @chat_router.get("/{session_uuid}", response_model=list[MessageResponse],
                   status_code=200)
@@ -23,13 +47,14 @@ def get_messages_history(session_uuid: str, chain: Chain = Depends(get_chain)):
     return chain.get_messages_for_session(session_uuid)
 
 # Mandatory hackathon contract: POST /ask {question, lang, flight?}
-@ask_router.post("/ask", response_model=AskResponse, status_code=200)
+@ask_router.post("/ask", response_model=AskResponse, response_model_exclude_none=True, status_code=200)
 def ask(ask_request: AskRequest, chain: Chain = Depends(get_chain)):
-    message = ask_request.question
+    flight = ask_request.flight.model_dump(by_alias=True, exclude_none=True) if ask_request.flight else None
 
-    if ask_request.flight:
-        message += f"\n\nFlight details provided by the passenger: {json.dumps(ask_request.flight, ensure_ascii=False)}"
+    session_uuid = ask_request.session_uuid or uuid.uuid4().hex[:20]
 
-    session_uuid = ask_request.session_uuid or uuid.uuid4().hex
-
-    return chain.get_agent_response(message, session_uuid)
+    return run_with_timeout(chain.get_agent_response,
+                            ask_request.question,
+                            session_uuid,
+                            ask_request.lang,
+                            flight or None)

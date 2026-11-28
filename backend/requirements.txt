@@ -104,3 +104,4 @@ zstandard==0.25.0
 fastapi-injectable
 pytest~=9.1.1
 email-validator
+tzdata

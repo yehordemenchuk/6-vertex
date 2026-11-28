@@ -1,30 +1,55 @@
-import faiss
-from langchain_community.docstore import InMemoryDocstore
-from langchain_core.tools import create_retriever_tool
-
-from werkzeug.datastructures import FileStorage
-
-from app.logger import logger
-
-from langchain_community.vectorstores import FAISS
-
-from langchain_huggingface.embeddings import HuggingFaceEmbeddings
-
-from app.config import Config
-
+import json
 import os
 
+import faiss
+from langchain_community.docstore import InMemoryDocstore
 from langchain_community.document_loaders import PyPDFLoader, TextLoader
+from langchain_community.vectorstores import FAISS
+from langchain_core.prompts import PromptTemplate
+from langchain_core.tools import create_retriever_tool
+from langchain_huggingface.embeddings import HuggingFaceEmbeddings
 from langchain_text_splitters import RecursiveCharacterTextSplitter
-import logging
+from werkzeug.datastructures import FileStorage
 
-K_VALUE = 3
+from app.config import Config
+from app.logger import logger
+
+K_VALUE = 4
 
 SIZE = 1000
 
 OVERLAP = 200
 
 DOCS_ROOT = 'docs'
+
+SOURCES_FILE = os.path.join(DOCS_ROOT, 'sources.json')
+
+META_FIELDS = ("title", "url", "last_updated", "attribution", "authority", "kind")
+
+# Every chunk handed to the agent starts with its source, so the agent can cite the exact URL
+# and verify() can match it back to sources.json.
+DOCUMENT_PROMPT = PromptTemplate.from_template(
+    "Source: {title}\nURL: {url}\nUpdated: {last_updated}\nAuthority: {authority}\n\n{page_content}"
+)
+
+def normalize_url(url: str) -> str:
+    return (url or "").strip().rstrip("/")
+
+def load_sources_meta() -> dict[str, dict]:
+    if not os.path.exists(SOURCES_FILE):
+        logger.warning(f'{SOURCES_FILE} not found, knowledge base documents will not be loaded')
+        return {}
+
+    with open(SOURCES_FILE, 'r', encoding='utf-8') as f:
+        raw = json.load(f)
+
+    return {file: {field: str(meta.get(field, "") or "") for field in META_FIELDS} for file, meta in raw.items()}
+
+# file name -> metadata
+SOURCES_META = load_sources_meta()
+
+# normalized url -> metadata (used by verify() to overwrite what the model wrote)
+KB_SOURCES_BY_URL = {normalize_url(meta["url"]): meta for meta in SOURCES_META.values() if meta["url"]}
 
 class RetrieverUtil:
     def __init__(self):
@@ -41,40 +66,54 @@ class RetrieverUtil:
             return all_docs
 
         for file in os.listdir(DOCS_ROOT):
-            all_docs.extend(self.load_doc(file))
+            if file == os.path.basename(SOURCES_FILE):
+                continue
+
+            # Only documents with metadata in sources.json are used: no receipt, no document
+            if file not in SOURCES_META:
+                logger.warning(f'Skipping {file}: no entry in {SOURCES_FILE}')
+                continue
+
+            all_docs.extend(self.load_doc(file, SOURCES_META[file]))
 
         return all_docs
 
-    def load_doc(self, file: str):
+    def load_doc(self, file: str, meta: dict):
         logger.info(f'Loading file {file}...')
 
         file_path = os.path.join(DOCS_ROOT, file)
 
-        loader = (PyPDFLoader(file_path) if file.endswith(".pdf") else (TextLoader(file_path)
-                                                                        if file.endswith(".txt") else None))
-        if not loader:
+        if file.endswith(".pdf"):
+            loader = PyPDFLoader(file_path)
+        elif file.endswith(".txt"):
+            loader = TextLoader(file_path, encoding="utf-8")
+        else:
             return []
 
-        docs = loader.load()
+        split_docs = self.splitter.split_documents(loader.load())
 
-        split_docs = self.splitter.split_documents(docs)
+        for doc in split_docs:
+            doc.metadata.update(meta)
 
         logger.info("Loading finished.")
 
         return split_docs
 
-    def add_doc(self, file: FileStorage):
+    def add_doc(self, file: FileStorage, meta: dict):
         file_name = file.filename
 
-        file_path = os.path.join(DOCS_ROOT, file_name)
+        file.save(os.path.join(DOCS_ROOT, file_name))
 
-        file.save(file_path)
+        meta = {field: str(meta.get(field, "") or "") for field in META_FIELDS}
 
-        docs = self.load_doc(file_name)
+        docs = self.load_doc(file_name, meta)
 
         self.docs.extend(docs)
 
         self.db.add_documents(docs)
+
+        if meta["url"]:
+            KB_SOURCES_BY_URL[normalize_url(meta["url"])] = meta
 
     def get_db(self):
         logger.info('Loading docs to FAISS')
@@ -96,10 +135,17 @@ class RetrieverUtil:
         return FAISS.from_documents(self.docs, embeddings)
 
     def get_retriever(self):
-        return self.db.as_retriever()
+        return self.db.as_retriever(search_kwargs={"k": K_VALUE})
 
 retriever_tool = create_retriever_tool(
     retriever=RetrieverUtil().get_retriever(),
     name="knowledge_base",
-    description="Use this tool to search internal company documents, product specs, FAQs, pricing, and capabilities. Use this ONLY for company-specific information, NOT for general market research or external analysis."
+    description=(
+        "Search the curated knowledge base: EU passenger rights law (Regulation 261/2004, "
+        "Regulation 2026/2202 that amends it from 23 October 2027, Regulation 1107/2006 on reduced mobility) "
+        "and Košice Airport information (opening hours, services). "
+        "Use it FIRST for airport facts and passenger rights. "
+        "Each result starts with Source, URL, Updated and Authority lines: cite exactly that URL."
+    ),
+    document_prompt=DOCUMENT_PROMPT,
 )
