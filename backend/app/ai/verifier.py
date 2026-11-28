@@ -1,4 +1,5 @@
 import re
+from datetime import date
 from typing import Optional
 from urllib.parse import urlparse
 
@@ -39,6 +40,26 @@ GUARD_PATTERNS = build_guard_patterns(Config.GUARD_PATTERNS_PATH)
 
 SOURCES_BLOCK = build_sources_block(Config.SOURCES_HEADERS_PATH)
 
+def date_in_text(iso_date: str, text: str) -> bool:
+    """True if the date (YYYY-MM-DD) is written in the text as a number date:
+    2018-04-04, 4. 4. 2018, 04.04.2018, 4/4/2018 or 04/04/2018 (day/month or month/day)."""
+    try:
+        d = date.fromisoformat(iso_date)
+    except (TypeError, ValueError):
+        return False
+
+    text = text.replace("\\", "")  # markdown escapes like "04\\. 04. 2018"
+    day, month, year = d.day, d.month, d.year
+
+    patterns = [
+        rf"\b{year}-{month:02d}-{day:02d}\b",
+        rf"\b0?{day}\.\s*0?{month}\.\s*{year}\b",
+        rf"\b0?{day}/0?{month}/{year}\b",
+        rf"\b0?{month}/0?{day}/{year}\b",
+    ]
+
+    return any(re.search(p, text) for p in patterns)
+
 def collect_tool_sources(messages: list) -> dict[str, dict]:
     """Sources that tools really returned in this session: normalized url -> metadata from data, not from the model."""
     known = {}
@@ -64,8 +85,10 @@ def collect_tool_sources(messages: list) -> dict[str, dict]:
                 known[normalize_url(url)] = {
                     "title": result.get("title") or url,
                     "url": url,
-                    # Tavily returns published_date only for topic="news"; our search is general, so the date is unknown
+                    # Tavily returns published_date only for topic="news"; our search is general, so the date is unknown.
+                    # The model may name the date written in the page; verify_response keeps it only if it is in "text".
                     "last_updated": "",
+                    "text": f"{result.get('title') or ''}\n{result.get('content') or ''}",
                     "attribution": urlparse(url).netloc,
                     "authority": "",
                     "kind": "general",
@@ -91,9 +114,15 @@ def verify_response(response: AskResponse, question: str, messages: list,
 
         seen_urls.add(key)
 
+        model_date = source.last_updated
+
         source.url = meta["url"]
         source.title = meta["title"] or source.title
         source.last_updated = meta["last_updated"]
+
+        # Web results have no date in the data; accept the model's date only if the result's own text contains it
+        if not source.last_updated and meta.get("text") and date_in_text(model_date, meta["text"]):
+            source.last_updated = model_date
         source.attribution = meta["attribution"]
         source.kind = meta["kind"] or "general"
 

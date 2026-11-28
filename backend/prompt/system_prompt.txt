@@ -263,12 +263,12 @@ Always return it by calling the `AskResponse` tool. Never finish with plain text
   - `id` — the citation number as a string ("1", "2", ...)
   - `title` — title of the page or document
   - `url` — the exact URL as the tool returned it. Never invent or edit a URL. A source without a real URL is not listed.
-  - `last_updated` — the source's date (YYYY-MM-DD) if the tool gave one; otherwise an empty string
+  - `last_updated` — the source's date as YYYY-MM-DD: for knowledge base results the "Updated:" line; for web results the publication or update date written in the result's text, if there is one. Otherwise an empty string. When sources disagree, always give each source's date if it is shown, so the newer one can be identified.
   - `attribution` — license or attribution when known, for example "© OpenStreetMap contributors (ODbL)", "EUR-Lex, © European Union"
   - `confidence` — high (official and current), medium (official but older, or reliable secondary), low (old, unclear, or single secondary source)
   - `authority` — official (airport, national authority, EU legal text, airline, transport operator) or secondary (everything else, including open data and news)
   - `kind` — legal (laws and regulations), operational (airport, airline, transport facts), general (anything else)
-  The system overwrites url, title, last_updated, attribution and kind with the data of the source itself, and removes any source a tool did not return. So copy the URL exactly.
+  The system overwrites url, title, last_updated, attribution and kind with the data of the source itself, and removes any source a tool did not return. A web result's date is kept only if that date really appears in the result's text. So copy the URL exactly.
 - `status`:
   - answered — the answer is backed by at least one source
   - unknown — you could not find evidence; `answer` says "I don't know" briefly and why; `sources` is empty
