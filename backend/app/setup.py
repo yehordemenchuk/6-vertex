@@ -10,7 +10,7 @@ from app.exception.handlers import user_login_failed_exception_handler, user_not
 from app.exception.user_exceptions import LoginFailedException, UserNotFoundException
 from app.jobs import send_fashion_updates_job
 from app.persist.database import Base, engine
-from app.router.chat_router import chat_router
+from app.router.chat_router import chat_router, ask_router
 from app.router.session_router import session_router
 from app.router.user_router import user_router
 from fastapi.middleware.cors import CORSMiddleware
@@ -45,6 +45,7 @@ def build_app(title: str):
     app = FastAPI(title=title, lifespan=lifespan)
 
     app.include_router(chat_router)
+    app.include_router(ask_router)
     app.include_router(session_router)
     app.include_router(user_router)
 

@@ -1,3 +1,5 @@
+from langchain_classic.vectorstores import faiss
+from langchain_community.docstore import InMemoryDocstore
 from langchain_core.tools import create_retriever_tool
 
 from werkzeug.datastructures import FileStorage
@@ -50,7 +52,6 @@ class RetrieverUtil:
 
         loader = (PyPDFLoader(file_path) if file.endswith(".pdf") else (TextLoader(file_path)
                                                                         if file.endswith(".txt") else None))
-
         if not loader:
             return
 
@@ -79,6 +80,18 @@ class RetrieverUtil:
         logger.info('Loading docs to FAISS')
 
         embeddings = HuggingFaceEmbeddings(model_name=Config.EMBEDDINGS_MODEL_NAME)
+
+        if not self.docs:
+            logger.warning('docs/ is empty, starting with an empty knowledge base')
+
+            dim = len(embeddings.embed_query("init"))
+
+            return FAISS(
+                embedding_function=embeddings,
+                index=faiss.IndexFlatL2(dim),
+                docstore=InMemoryDocstore(),
+                index_to_docstore_id={},
+            )
 
         return FAISS.from_documents(self.docs, embeddings)
 

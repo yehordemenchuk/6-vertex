@@ -1,0 +1,56 @@
+# Headers of a "Sources" block that the model may append to `answer` by mistake.
+# Sources are returned in the separate `sources` field, so a trailing block
+# that starts with one of these headers is cut from `answer` in code.
+# One plain word or phrase per line (not regex), case-insensitive.
+# It is removed only when it starts its own line and is followed by ":" or a line break.
+# Lines starting with # and empty lines are ignored.
+
+# English
+Sources
+Source
+References
+Citations
+Sources used
+
+# Slovak / Czech
+Zdroje
+Zdroj
+Použité zdroje
+
+# German
+Quellen
+Quelle
+Quellenangaben
+Verwendete Quellen
+
+# Ukrainian
+Джерела
+Джерело
+Використані джерела
+
+# Russian
+Источники
+Источник
+Использованные источники
+
+# Polish
+Źródła
+Źródło
+Bibliografia
+
+# Hungarian
+Források
+Forrás
+
+# French
+Références
+
+# Spanish
+Fuentes
+Fuente
+Referencias
+
+# Italian
+Fonti
+Fonte
+Riferimenti

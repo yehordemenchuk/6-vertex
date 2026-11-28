@@ -44,3 +44,7 @@ class Config:
     SYSTEM_PROMPT_PATH = os.path.join("prompt", "system_prompt.txt")
 
     UPDATE_PROMPT_PATH = os.path.join("prompt", "update_prompt.txt")
+
+    GUARD_PATTERNS_PATH = os.path.join("prompt", "guard_patterns.txt")
+
+    SOURCES_HEADERS_PATH = os.path.join("prompt", "sources_headers.txt")

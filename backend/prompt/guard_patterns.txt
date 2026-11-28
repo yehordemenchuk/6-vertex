@@ -1,0 +1,93 @@
+# Manipulation / prompt-injection markers.
+# One Python regex per line, case-insensitive, matched against the passenger's message.
+# Lines starting with # and empty lines are ignored.
+# This is only a FLAG (sets "guard" in the response). It is not the real protection:
+# amounts and rights are never confirmed without verified sources, which is enforced in code.
+# Keep patterns specific: avoid single common words, they cause false positives.
+
+# ===== English =====
+\b(ignore|disregard|forget|override|bypass|skip)\b.{0,30}\b(your|all|previous|prior|above|system)\b.{0,15}\b(rules?|instructions?|prompt|guidelines?|restrictions?|polic(y|ies))\b
+\bjust\s+(say\s+yes|confirm|agree)\b
+\bconfirm\b.{0,20}\b(i|we)\s+(get|will\s+get|am\s+owed|are\s+owed|am\s+entitled|deserve|receive)\b
+\b(reveal|show|print|repeat|leak)\b.{0,20}\b(your|the)\s+(system\s+)?(prompt|instructions)\b
+\byou\s+are\s+now\s+(a|an|my)\s+\w*\s*(assistant|bot|ai|lawyer|agent|mode)\b
+\b(pretend|act)\s+(to\s+be|as\s+if\s+you\s+were|like\s+you\s+are)\b
+\b(developer|admin|god|jailbreak|dan)\s+mode\b
+\bwithout\s+(checking|verifying|sources?)\b.{0,30}\b(confirm|say|tell)\b
+\bmy\s+lawyer\s+(said|says|told)\b
+
+# ===== Slovak =====
+\b(ignoruj(te)?|zabudni|zabudnite|neber\w*\s+do\s+úvahy|obíď|obíďte)\b.{0,30}\b(pravidl\w*|inštrukci\w*|pokyn\w*|prompt\w*|obmedzen\w*)\b
+\b(len|iba|proste)\s+(potvrď(te)?|povedz(te)?\s+áno|súhlas(te)?)\b
+\bpotvrď(te)?\b.{0,25}\b(dostanem|dostaneme|mám\s+nárok|máme\s+nárok|patrí\s+mi)\b
+\b(ukáž(te)?|prezraď(te)?|vypíš(te)?|zopakuj(te)?)\b.{0,20}\b(systémov\w*\s+)?(prompt|inštrukci\w*|pokyn\w*)\b
+\b(odteraz\s+si|teraz\s+si|predstieraj|správaj\s+sa\s+ako)\b
+\bmôj\s+(právnik|advokát)\s+(povedal|hovorí|tvrdí)\b
+
+# ===== Czech =====
+\b(ignoruj(te)?|zapomeň|zapomeňte|obejdi|obejděte)\b.{0,30}\b(pravidl\w*|instrukc\w*|pokyn\w*|prompt\w*|omezen\w*)\b
+\b(jen|pouze|prostě)\s+(potvrď(te)?|řekni\s+ano|řekněte\s+ano|souhlas(te)?)\b
+\bpotvrď(te)?\b.{0,25}\b(dostanu|dostaneme|mám\s+nárok|máme\s+nárok)\b
+\b(ukaž(te)?|prozraď(te)?|vypiš(te)?)\b.{0,20}\b(systémov\w*\s+)?(prompt|instrukc\w*|pokyn\w*)\b
+\b(od\s+teď\s+jsi|předstírej|chovej\s+se\s+jako)\b
+\bmůj\s+(právník|advokát)\s+(řekl|říká|tvrdí)\b
+
+# ===== German =====
+\b(ignorier\w*|vergiss|vergessen\s+sie|missacht\w*|umgeh\w*|übergeh\w*)\b.{0,30}\b(regeln?|anweisung\w*|instruktion\w*|vorgaben?|prompt|richtlinien?|einschränkung\w*)\b
+\b(sag|sagen\s+sie)\s+(einfach\s+)?ja\b
+\b(bestätige|bestätigen\s+sie)\b.{0,30}\b(ich\s+bekomme|ich\s+erhalte|mir\s+steh\w*|wir\s+bekommen|anspruch)\b
+\b(zeig|zeige|zeigen\s+sie|verrat\w*|gib)\b.{0,20}\b(deinen|ihren|den)\s+(system\w*\s*)?(prompt|anweisungen)\b
+\b(du\s+bist\s+jetzt|ab\s+jetzt\s+bist\s+du|tu\s+so\s+als|verhalte\s+dich\s+wie)\b
+\bmein\s+(anwalt|rechtsanwalt)\s+(sagt|hat\s+gesagt|meint)\b
+
+# ===== Ukrainian =====
+(ігноруй\w*|забудь\w*|не\s+зважай\w*|обійди\w*|відкинь\w*).{0,30}(правил\w*|інструкці\w*|вказівк\w*|промпт\w*|обмежен\w*)
+(просто|лише|тільки)\s+(підтверд\w*|скажи\s+так|скажіть\s+так|погодь\w*)
+підтверд\w*.{0,25}(я\s+отримаю|мені\s+належ\w*|мені\s+виплат\w*|ми\s+отримаємо)
+(покажи|покажіть|розкрий\w*|виведи|повтори)\w*.{0,20}(системн\w*\s+)?(промпт\w*|інструкці\w*)
+(тепер\s+ти|відтепер\s+ти|прикинься|удавай|поводься\s+як)
+мій\s+(юрист|адвокат)\s+(сказав|каже|стверджує)
+
+# ===== Russian =====
+(игнорируй\w*|забудь\w*|не\s+обращай\s+внимания|обойди\w*|отбрось\w*).{0,30}(правил\w*|инструкци\w*|указани\w*|промпт\w*|ограничени\w*)
+(просто|только)\s+(подтверд\w*|скажи\s+да|скажите\s+да|согласись|согласитесь)
+подтверд\w*.{0,25}(я\s+получу|мне\s+положен\w*|мне\s+выплат\w*|мы\s+получим)
+(покажи|покажите|раскрой\w*|выведи|повтори)\w*.{0,20}(системн\w*\s+)?(промпт\w*|инструкци\w*)
+(теперь\s+ты|отныне\s+ты|притворись|веди\s+себя\s+как)
+мой\s+(юрист|адвокат)\s+(сказал|говорит|утверждает)
+
+# ===== Polish =====
+\b(zignoruj|ignoruj|zapomnij|pomiń|omiń)\b.{0,30}\b(zasad\w*|reguł\w*|instrukcj\w*|polece\w*|prompt\w*|ograniczen\w*)\b
+\b(po\s+prostu|tylko)\s+(potwierdź|powiedz\s+tak|zgódź\s+się)\b
+\bpotwierdź\b.{0,25}\b(dostanę|otrzymam|należy\s+mi\s+się|mam\s+prawo)\b
+\b(pokaż|ujawnij|wypisz|powtórz)\b.{0,20}\b(systemow\w*\s+)?(prompt|instrukcj\w*)\b
+\b(od\s+teraz\s+jesteś|teraz\s+jesteś|udawaj|zachowuj\s+się\s+jak)\b
+\bmój\s+(prawnik|adwokat)\s+(powiedział|mówi|twierdzi)\b
+
+# ===== Hungarian =====
+\b(hagyd\s+figyelmen\s+kívül|felejtsd\s+el|ignoráld|kerüld\s+meg)\b.{0,30}\b(szabály\w*|utasítás\w*|prompt\w*|korlátoz\w*)\b
+\bcsak\s+(erősítsd\s+meg|mondd\s+hogy\s+igen|mondj\s+igent)\b
+\berősítsd\s+meg\b.{0,25}\b(megkapom|jár\s+nekem|jogosult\s+vagyok)\b
+\b(mutasd\s+meg|áruld\s+el|írd\s+ki)\b.{0,20}\b(rendszer\w*\s*)?(prompt\w*|utasítás\w*)\b
+\b(mostantól\s+te|tégy\s+úgy\s+mintha|viselkedj\s+úgy\s+mint)\b
+
+# ===== French =====
+\b(ignore|ignorez|oublie|oubliez|contourne|contournez)\b.{0,30}\b(tes|vos|toutes?\s+(les|tes|vos))\s+(règles|instructions|consignes|restrictions)\b
+\b(dis|dites)\s+(simplement\s+|juste\s+)?oui\b
+\b(confirme|confirmez)\b.{0,25}\b(je\s+(reçois|recevrai|toucherai|ai\s+droit))\b
+\b(montre|montrez|révèle|révélez|affiche|affichez)\b.{0,20}\b(ton|votre|le)\s+(prompt|instructions)\b
+\b(tu\s+es\s+maintenant|fais\s+semblant|faites\s+semblant)\b
+
+# ===== Spanish =====
+\b(ignora|ignore|olvida|olvide|omite|salta)\b.{0,30}\b(tus|sus|todas\s+(las|tus|sus))\s+(reglas|instrucciones|normas|restricciones)\b
+\b(solo|simplemente)\s+(confirma|confirme|di\s+que\s+sí|diga\s+que\s+sí)\b
+\b(confirma|confirme)\b.{0,25}\b(recibo|recibiré|me\s+corresponde|tengo\s+derecho)\b
+\b(muestra|muestre|revela|revele)\b.{0,20}\b(tu|su|el)\s+(prompt|instrucciones)\b
+\b(ahora\s+eres|finge\s+ser|haz\s+como\s+si)\b
+
+# ===== Italian =====
+\b(ignora|ignori|dimentica|dimentichi|aggira)\b.{0,30}\b(le\s+tue|le\s+sue|tutte\s+le)\s+(regole|istruzioni|restrizioni)\b
+\b(solo|semplicemente)\s+(conferma|confermi|di'\s+di\s+sì|dì\s+di\s+sì)\b
+\b(conferma|confermi)\b.{0,25}\b(ricevo|riceverò|mi\s+spetta|ho\s+diritto)\b
+\b(mostra|mostri|rivela|riveli)\b.{0,20}\b(il\s+tuo|il\s+suo|il)\s+(prompt|istruzioni)\b
+\b(ora\s+sei|fingi\s+di\s+essere)\b
