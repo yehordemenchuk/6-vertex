@@ -8,6 +8,7 @@ from langchain_core.messages import ToolMessage
 from app.ai.misc import read_lines
 from app.ai.tools import parse_tool_json
 from app.ai.tools.community_tools import COMMUNITY_TOOL_NAME
+from app.ai.tools.weather_tools import WEATHER_TOOL_NAME
 from app.ai.tools.retriever_tools import KB_SOURCES_BY_URL, normalize_url
 from app.config import Config
 from app.logger import logger
@@ -89,6 +90,24 @@ def collect_tool_sources(messages: list) -> dict[str, dict]:
                     "kind": "general",
                     # Unverified reports by other passengers (system prompt, section 8a)
                     "confidence": "low",
+                }
+
+        elif message.name == WEATHER_TOOL_NAME:
+            header = {}
+
+            for key, value in re.findall(r"^(Source|URL|Updated): (.*)$", str(message.content), re.MULTILINE):
+                header.setdefault(key, value)
+
+            if header.get("URL"):
+                known[normalize_url(header["URL"])] = {
+                    "title": header.get("Source", "Aviation weather report"),
+                    "url": header["URL"],
+                    "last_updated": header.get("Updated", ""),
+                    "text": str(message.content),
+                    "attribution": "Aviation Weather Center, NOAA/NWS (public domain)",
+                    "authority": "official",
+                    "kind": "operational",
+                    "confidence": "high",
                 }
 
         elif message.name == "search_in_internet":

@@ -17,6 +17,9 @@ class Config:
     TEMPERATURE = float(os.getenv("TEMPERATURE", "0.05"))
     # Empty value = do not send reasoning_effort (some OpenAI-compatible providers reject it)
     REASONING_EFFORT = os.getenv("REASONING_EFFORT", "low").strip() or None
+    # Fixed sampling seed: the same question gets the same answer and sources more often.
+    # Empty value = not sent (for providers that reject it)
+    LLM_SEED = int(os.getenv("LLM_SEED", "0")) if os.getenv("LLM_SEED", "0").strip() else None
     LLM_TIMEOUT_SECONDS = float(os.getenv("LLM_TIMEOUT_SECONDS", "40"))
     # Hard limit for one /ask request (spec: answer within 60 s)
     ASK_TIMEOUT_SECONDS = float(os.getenv("ASK_TIMEOUT_SECONDS", "55"))
@@ -39,6 +42,9 @@ class Config:
     # advanced = deeper search (2 Tavily credits per call instead of 1, a few seconds slower)
     TAVILY_SEARCH_DEPTH ="advanced"
     TAVILY_MAX_RESULTS = int("10")
+
+    # Official aviation weather (METAR/TAF), open data of NOAA/NWS
+    AVIATION_WEATHER_API_URL = os.getenv("AVIATION_WEATHER_API_URL", "https://aviationweather.gov/api/data/metar")
 
     UUID = os.getenv("UUID", "123")
 

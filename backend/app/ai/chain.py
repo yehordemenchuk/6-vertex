@@ -17,6 +17,7 @@ from app.ai.tools.community_tools import build_community_tool
 from app.ai.staff_card import build_staff_card, draft_messages, select_turns, split_turns
 from app.ai.timeline import build_timeline
 from app.ai.tools.retriever_tools import retriever_tool
+from app.ai.tools.weather_tools import airport_weather
 from app.ai.verifier import OUT_OF_SCOPE, verify_response
 from app.config import Config
 from app.exception.agent_exceptions import AgentBusyError, AgentError, AgentTimeoutError, NothingToShowError
@@ -24,7 +25,8 @@ from app.logger import logger
 from app.schemas import (MessageResponse, AskResponse, StaffCardDraft, StaffCardResponse, TimelineFacts,
                          TimelineResponse)
 from app.utils.guard_util import contains_code, refusal_leaks, strip_code, strip_refusal_leaks
-from app.utils.language_util import detect_answer_language, detect_language, language_allowed, plausible_languages
+from app.utils.language_util import (best_guess_language, detect_answer_language, detect_language, has_words,
+                                     language_allowed, plausible_languages)
 from app.utils.law_util import applicable_law_line, parse_flight_date
 from app.utils.privacy_util import mask_pii
 
@@ -37,6 +39,7 @@ tools = [
     get_current_time,
     search_in_internet,
     retriever_tool,
+    airport_weather,
 ]
 
 llm_kwargs = dict(
@@ -50,6 +53,9 @@ llm_kwargs = dict(
 
 if Config.REASONING_EFFORT:
     llm_kwargs["reasoning_effort"] = Config.REASONING_EFFORT
+
+if Config.LLM_SEED is not None:
+    llm_kwargs["seed"] = Config.LLM_SEED
 
 llm = AutoToolChoiceChatOpenAI(**llm_kwargs)
 
@@ -98,6 +104,10 @@ PROVIDER_UNAVAILABLE = (openai.RateLimitError, openai.APIConnectionError, openai
 
 # Minimum confidence of the interface language in the question for it to be passed to the model as a hint
 HINT_PLAUSIBLE_MIN = 0.02
+
+# When the question's language is unknown, an answer is rewritten only if its language is not even remotely
+# possible for the question (a Romanian answer to "Write a poem about autumn.")
+ANSWER_PLAUSIBLE_MIN = 0.005
 
 # Marks correction messages: they are kept in the session for the model but hidden from the chat history
 INTERNAL = {"internal": True}
@@ -229,7 +239,8 @@ class Chain:
         # The interface language is a hint only for questions it could be in. "Write a poem about autumn."
         # with an sk interface: the language is uncertain, but clearly not Slovak, so the model is not told "sk"
         # and answers in the language of the question itself.
-        hint = lang if lang and (question_lang or len(question.split()) < 3
+        # A question without letters (only a flight number) can be in any language: then the hint is passed.
+        hint = lang if lang and (question_lang or not has_words(question)
                                  or lang in plausible_languages(question, HINT_PLAUSIBLE_MIN)) else None
 
         response = answer(self.build_message(question, hint, flight, question_lang))
@@ -259,13 +270,15 @@ class Chain:
 
             response.answer = strip_refusal_leaks(response.answer)
 
-        # 3. Language: the answer must be in the language of the question or in the requested language.
+        # 3. Language: the answer must be in the language of the question or in the requested language
+        #    (only if the requested language was passed to the model as plausible for this question).
         #    If the question's language could not be decided, every language it plausibly is in counts too.
-        allowed = (question_lang, lang, *(plausible_languages(question) if question_lang is None else ()))
+        allowed = ((question_lang, hint) if question_lang
+                   else (hint, *plausible_languages(question, ANSWER_PLAUSIBLE_MIN)))
         found = detect_answer_language(response.answer, question_lang or lang)
 
         if not language_allowed(found, allowed):
-            target = question_lang or lang
+            target = question_lang or hint or best_guess_language(question) or lang
 
             logger.warning(f"Answer in '{found}', expected one of {[l for l in allowed if l]}: asking for '{target}'")
 
