@@ -205,6 +205,9 @@ html, body, #root { height: 100%; }
 .banner-guard { background: var(--official-bg); border-color: var(--accent); color: var(--official-text); }
 /* conflict: our strongest demo moment */
 .banner-conflict { background: var(--warn-bg); border-color: var(--warn-border); color: var(--text); }
+/* answered: the receipt count first — green rail + check icon + text, never colour alone */
+.banner-answered { background: var(--card); border-color: var(--high); color: var(--text); }
+.banner-answered .banner-hint { color: var(--muted); }
 /* unknown: calm and deliberate — neutral, never red */
 .banner-unknown { background: var(--card); border-color: var(--border-strong); color: var(--text); }
 
@@ -253,6 +256,9 @@ html, body, #root { height: 100%; }
 
 /* ---------- Conflict timeline ---------- */
 .timeline { padding: 34px 4px 38px; }
+.timeline-undated { margin: 30px 0 -26px; font-size: var(--label); color: var(--muted); }
+.timeline-undated b { font-family: var(--font-mono); font-weight: 600; color: var(--text); margin-right: 4px; }
+.timeline-undated b.is-active { color: var(--accent); }
 .timeline-track { position: relative; height: 4px; border-radius: 2px; background: var(--border); }
 .timeline-gap {
   position: absolute; top: -3px; height: 10px; border-radius: 5px;
@@ -849,9 +855,9 @@ button:disabled { background: var(--card); border-color: var(--border); color: v
 .tl-action:hover:not(:disabled) { background: var(--user-bg); color: var(--accent); }
 
 /* 3) gaps: one per line, collapsed under a visible count */
-details.tl-gaps { padding: 6px 10px; }
-details.tl-gaps > summary { cursor: pointer; font-weight: 500; color: var(--muted); }
-details.tl-gaps ul { margin: 6px 0 0; padding-left: 1.1rem; display: grid; gap: 3px; }
+/* gaps are never collapsed by default (uncertainty stays visible) */
+.tl-gaps h3 { margin: 0; font-size: var(--label); font-weight: 600; color: var(--muted); }
+.tl-gaps ul { margin: 4px 0 0; padding-left: 1.1rem; display: grid; gap: 2px; }
 
 /* ---------- Formatted answers (paragraphs, lists, headings from the model's markdown) ---------- */
 .answer-text { white-space: normal; }

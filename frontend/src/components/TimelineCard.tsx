@@ -302,10 +302,13 @@ export function TimelineCard({ lang, data, fetchedAt, loading, onRefresh, onHide
         </div>
       )}
 
-      {/* Gaps: one per line, collapsed under a visible count. Each key gap is also a node on the axis above. */}
+      {/* Gaps: always visible, one per line (CLAUDE.md: never hide uncertainty behind a collapsed element). */}
       {gaps > 0 && (
-        <details className="tl-gaps">
-          <summary>{fill(t(lang, 'tlNotConfirmedN'), { n: gaps })}</summary>
+        <section className="tl-gaps" aria-label={fill(t(lang, 'tlNotConfirmedN'), { n: gaps })}>
+          <h3>
+            <span aria-hidden="true">? </span>
+            {fill(t(lang, 'tlNotConfirmedN'), { n: gaps })}
+          </h3>
           <ul>
             {data.not_confirmed.map((g, i) => (
               <li key={`nc-${i}`}>{g}</li>
@@ -316,7 +319,7 @@ export function TimelineCard({ lang, data, fetchedAt, loading, onRefresh, onHide
               </li>
             ))}
           </ul>
-        </details>
+        </section>
       )}
 
       {data.sources.length > 0 && (

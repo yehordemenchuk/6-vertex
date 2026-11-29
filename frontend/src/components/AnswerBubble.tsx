@@ -63,6 +63,7 @@ export function AnswerBubble({ response, lang, askedLang, onComplete, onFlightDa
   const status = response.status ?? 'answered';
   const guarded = status === 'refused' || Boolean(response.guard);
   const newer = status === 'conflict' ? newerIds(sources) : new Set<string>();
+  const officialCount = sources.filter((s) => s.authority === 'official').length;
   const byNumber = new Map(sources.map((s, i) => [citationNumber(s.id, i), s]));
   const cardId = (n: number) => `${uid}-src-${n}`;
 
@@ -224,13 +225,25 @@ export function AnswerBubble({ response, lang, askedLang, onComplete, onFlightDa
           {status === 'refused' && <p className="banner-hint">{t(lang, 'refusedHint')}</p>}
         </div>
       )}
+      {/* Answered: the verdict line too — a count of the receipts the backend sent, nothing more. */}
+      {status === 'answered' && !guarded && sources.length > 0 && (
+        <div className="banner banner-answered">
+          <p className="banner-title">
+            <span aria-hidden="true">✔ </span>
+            {t(lang, 'answeredTitle').replace('{n}', String(sources.length))}
+            {officialCount > 0 && <> · {t(lang, 'answeredOfficial').replace('{k}', String(officialCount))}</>}
+          </p>
+          <p className="banner-hint">{t(lang, 'answeredHint')}</p>
+        </div>
+      )}
       {status === 'conflict' && (
         <div className="banner banner-conflict">
           <p className="banner-title">
             <span aria-hidden="true">⇄ </span>
             {t(lang, 'conflictTitle')}
           </p>
-          <p className="banner-hint">{t(lang, 'conflictHint')}</p>
+          {/* Only claim "the newer one is marked" when dates actually allow it. */}
+          <p className="banner-hint">{t(lang, newer.size > 0 ? 'conflictHint' : 'conflictHintUndated')}</p>
         </div>
       )}
       {status === 'unknown' && (
