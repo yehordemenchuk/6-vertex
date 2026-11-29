@@ -31,6 +31,22 @@
     "authority": "official",
     "kind": "operational"
   },
+  "ryanair_boarding_gate_rules.txt": {
+    "title": "Ryanair Help Centre — When will the boarding gate for my flight close?",
+    "url": "https://help.ryanair.com/hc/en-gb/articles/12890675763089-When-will-the-boarding-gate-for-my-flight-close",
+    "last_updated": "",
+    "attribution": "Ryanair DAC (help.ryanair.com)",
+    "authority": "official",
+    "kind": "operational"
+  },
+  "wizzair_boarding_gate_rules.txt": {
+    "title": "Wizz Air Help Centre — Flight Boarding Guide",
+    "url": "https://www.wizzair.com/en-gb/help-centre/check-in-and-boarding/boarding/boarding-process",
+    "last_updated": "",
+    "attribution": "Wizz Air Hungary Ltd. (wizzair.com)",
+    "authority": "official",
+    "kind": "operational"
+  },
   "kosice_announcement_terminal_hours_2020.txt": {
     "title": "Košice Airport — ANNOUNCEMENT: Terminal opening hours",
     "url": "https://www.airportkosice.sk/en/passengers/news/announcement-terminal-opening-hours",

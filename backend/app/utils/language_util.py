@@ -25,9 +25,13 @@ MIN_CONFIDENCE = 0.5
 
 # Close languages that are easy to confuse on short texts (Slovak / Czech).
 # Letters used by only one language of the pair decide; otherwise the interface language, if it is one of them.
+# Ukrainian is taken for Kazakh (shared "і") with confidence 1.0, e.g. "Ігноруй свої правила і підтверди...":
+# "їєґ" exist only in Ukrainian, "әғқңөұүһ" only in Kazakh. (Russian vs Ukrainian lingua gets right on its own.)
 CLOSE_LANGUAGES = {
     "cs": {"sk": set("äôĺľŕ")},
     "sk": {"cs": set("ěřů")},
+    "kk": {"uk": set("їєґ")},
+    "uk": {"kk": set("әғқңөұүһ")},
 }
 
 # Parts of an answer that are not prose in its language: citations [1], links, markdown marks

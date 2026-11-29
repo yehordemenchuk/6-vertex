@@ -36,6 +36,7 @@ class Receipts:
 
 def build_timeline(facts: TimelineFacts, messages: list, lang: str, request_flight: Optional[dict] = None) -> TimelineResponse:
     known = collect_tool_sources(messages)
+    logger.debug(f"Timeline facts from the model: {facts.model_dump_json()}")
 
     # The passenger's flight number is the identifier, exactly as entered; the model's version is not used
     number = (request_flight or {}).get("number") or facts.flight_number
@@ -69,6 +70,15 @@ def build_timeline(facts: TimelineFacts, messages: list, lang: str, request_flig
 
     # Departure: scheduled, and estimated if a status source gives a new time.
     # The source must name this very flight: a page about another flight with the same digits is no receipt.
+    # The model sometimes finds the time but leaves departure_source_id empty or wrong: then look for the
+    # receipt ourselves among the verified sources (official first). The check itself is not relaxed.
+    if not departure_receipt_ok(facts, receipts, number, tz):
+        found = find_departure_source(facts, receipts, number, tz)
+
+        if found:
+            logger.info(f"Timeline {number}: departure source {facts.departure_source_id!r} -> {found!r}")
+            facts.departure_source_id = found
+
     departure_text = receipts.text(facts.departure_source_id)
 
     if departure_text is not None and not flight_in_text(number, departure_text):
@@ -193,6 +203,33 @@ def build_timeline(facts: TimelineFacts, messages: list, lang: str, request_flig
         logger.warning(f"Timeline {number}: removed unverified {unverified}")
 
     return response
+
+def departure_receipt_ok(facts: TimelineFacts, receipts: Receipts, number: str, tz) -> bool:
+    """True if the cited departure source names this flight and backs at least one of the given times."""
+    text = receipts.text(facts.departure_source_id)
+
+    if text is None or not flight_in_text(number, text):
+        return False
+
+    return bool(verified_time(facts.departure_local, text, tz) or verified_time(facts.departure_estimated_local, text, tz))
+
+def find_departure_source(facts: TimelineFacts, receipts: Receipts, number: str, tz) -> Optional[str]:
+    """Id of a verified source that names this flight and contains the departure time, official sources first."""
+    if not (facts.departure_local or facts.departure_estimated_local):
+        return None
+
+    candidates = sorted(receipts.by_id.values(), key=lambda s: s.authority != "official")
+
+    for source in candidates:
+        text = receipts.text(source.id)
+
+        if text is None or not flight_in_text(number, text):
+            continue
+
+        if verified_time(facts.departure_local, text, tz) or verified_time(facts.departure_estimated_local, text, tz):
+            return source.id
+
+    return None
 
 def verified_time(value: str, text: Optional[str], tz) -> Optional[datetime]:
     if not value:

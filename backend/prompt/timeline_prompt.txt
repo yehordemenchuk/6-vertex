@@ -12,7 +12,7 @@ Collect, for the departure airport of this flight:
    - Never use commercial flight trackers or travel agencies (rule 9); the system removes them.
    - The source must name this exact flight number. The same digits with another airline code (W4 6158 instead of W6 6158) are a different flight: do not use it.
    - Take the route (airports and cities) only from a source about this flight, or from the flight details the passenger gave.
-2. Gate closing: how many minutes before departure the gate closes or boarding ends, from the airline's or the airport's official rules. Put the source of that rule in `gate_close_source_id`.
+2. Gate closing: how many minutes before departure the gate closes or boarding ends, from the airline's or the airport's official rules. Search `knowledge_base` for the airline's boarding gate rule first (it holds official airline rules); search the web only if it has none for this airline. Put the source of that rule in `gate_close_source_id`.
 3. Security queue: call `community_reports` with the departure airport's IATA code. Only if a report from the last 60 minutes gives a waiting time at security, put its minutes and its time exactly as shown ("YYYY-MM-DD HH:MM"). Otherwise leave `security_queue` empty.
 4. Services at the departure airport: food and drink, shops, pharmacy, lounge, and similar. Only services whose opening hours are in a source; `opens` and `closes` as HH:MM local time; airside or landside only if the source says. At most 8.
 5. Public transport between the departure airport and its city: mode, line, destination stop, travel time in minutes, and a short note, only from a transport operator or the airport. At most 3.

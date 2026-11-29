@@ -92,28 +92,42 @@ export function TimelineCard({ lang, data, fetchedAt, loading, onRefresh, onHide
   const free = data.free_minutes !== undefined ? data.free_minutes - elapsed : null;
   const q = data.security_queue;
 
-  // 1) Verdict: the one line people read first.
+  // 1) Verdict: answers "what do I do now", not "what does the clock say".
+  //    The countdown moves to the small line under it. Wording only — every number is
+  //    the backend's (free_minutes, gate time) minus the time elapsed since it answered.
+  const PLENTY_MIN = 60;
   let verdict: string;
   let verdictTone: 'ok' | 'warn' | 'neutral' = 'neutral';
+  const subParts: string[] = [];
+  if (!departed && toDep !== null) subParts.push(fill(t(lang, 'tlToDeparture'), { d: duration(toDep, lang) }));
+
   if (departed) {
     verdict = t(lang, 'tlDeparted');
   } else if (free !== null) {
-    verdict = free > 0 ? fill(t(lang, 'tlFree'), { d: duration(free, lang) }) : t(lang, 'tlNoFree');
-    verdictTone = free > 0 ? 'ok' : 'warn';
+    if (free <= 0) {
+      verdict = t(lang, 'tlNoFree');
+      verdictTone = 'warn';
+    } else {
+      verdict = fill(t(lang, free >= PLENTY_MIN ? 'tlPlenty' : 'tlTight'), { d: duration(free, lang) });
+      verdictTone = free >= PLENTY_MIN ? 'ok' : 'warn';
+    }
+    if (data.gate) {
+      subParts.push(
+        q
+          ? fill(t(lang, 'tlCountedQueue'), { time: data.gate.be_at_gate_local, m: q.minutes })
+          : fill(t(lang, 'tlCountedNoQueue'), { time: data.gate.be_at_gate_local }),
+      );
+    }
   } else if (data.gate) {
     verdict = fill(t(lang, 'tlGate'), { time: data.gate.be_at_gate_local });
-  } else if (toDep !== null) {
-    verdict = fill(t(lang, 'tlToDeparture'), { d: duration(toDep, lang) });
+  } else if (dep !== null) {
+    verdict = fill(t(lang, 'tlDepNoGate'), { time: clock(dep, lang) });
   } else {
     verdict = t(lang, 'tlVerdictUnknown');
     verdictTone = 'warn';
+    subParts.push(t(lang, 'tlVerdictUnknownSub'));
   }
-  const verdictSub =
-    !departed && toDep === null
-      ? t(lang, 'tlVerdictUnknownSub')
-      : !departed && free !== null
-        ? t(lang, 'tlFreeNote')
-        : '';
+  const verdictSub = subParts.join(' · ');
 
   const route = [f.from_iata, f.to_iata].filter(Boolean).join(' → ');
   const kindKey: StringKey = f.kind === 'live' ? 'tlKindLive' : f.kind === 'schedule' ? 'tlKindSchedule' : 'tlKindUnknown';
@@ -151,7 +165,6 @@ export function TimelineCard({ lang, data, fetchedAt, loading, onRefresh, onHide
             <span className="tl-dot" aria-hidden="true" />
             <span className="tl-body">
               <strong>{t(lang, 'tlNowLabel')}</strong>
-              {toDep !== null && <span className="tl-sub">{fill(t(lang, 'tlToDeparture'), { d: duration(toDep, lang) })}</span>}
             </span>
           </li>
 
