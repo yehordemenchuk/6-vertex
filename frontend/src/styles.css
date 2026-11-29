@@ -294,7 +294,7 @@ html, body, #root { height: 100%; }
 .stale { margin: 0; font-size: 0.85rem; font-weight: 600; color: var(--medium); }
 
 /* ---------- Legend (empty state) ---------- */
-.intro { display: grid; gap: 16px; }
+.intro { display: grid; gap: 14px; }
 .intro .empty { margin: 0; }
 .legend { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 14px 18px; display: grid; gap: 10px; box-shadow: var(--shadow); font-size: 0.92rem; }
 .legend-title {
@@ -689,11 +689,14 @@ button:disabled { background: var(--card); border-color: var(--border); color: v
 .legend { border-radius: var(--r); }
 
 /* 3) Empty state: example cards */
-.examples { display: grid; gap: 8px; }
-.examples-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); }
+.hero { display: grid; gap: 6px; }
+.hero-title { margin: 0; font-size: 1.6rem; line-height: 1.15; font-weight: 700; color: var(--text); letter-spacing: -0.01em; }
+.hero-sub { margin: 0; color: var(--muted); font-size: 0.95rem; line-height: 1.4; }
+.examples { display: grid; gap: 6px; }
+.examples-grid { display: grid; gap: 6px; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); }
 .example {
-  display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; gap: 2px 10px; align-content: start;
-  text-align: left; padding: 14px 16px; font-weight: 400;
+  display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; gap: 0 10px; align-items: center;
+  text-align: left; padding: 8px 12px; min-height: 48px; font-weight: 400;
   background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--r);
   box-shadow: var(--shadow); transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
 }
@@ -757,7 +760,7 @@ button:disabled { background: var(--card); border-color: var(--border); color: v
 .voice-status.is-error { border-left: 3px solid var(--error-border); }
 
 /* ---------- Personal flight timeline ---------- */
-.tl-start { display: grid; gap: 8px; margin-bottom: 16px; }
+.tl-start { display: grid; gap: 8px; margin-bottom: 12px; }
 .tl-build {
   justify-self: start; padding: 9px 16px; font-weight: 500;
   background: var(--surface); color: var(--accent); border: 1px solid var(--accent); box-shadow: var(--shadow);
@@ -768,8 +771,9 @@ button:disabled { background: var(--card); border-color: var(--border); color: v
   background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--accent);
   border-radius: var(--r); box-shadow: var(--shadow);
 }
-.tl-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
-.tl-head h2 { margin: 0; flex: 1; color: var(--text); font-weight: 600; }
+.tl-head { display: flex; align-items: center; gap: 6px; }
+.tl-head h2 { margin: 0; flex: 1; min-width: 0; color: var(--text); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tl-head .tl-icon-btn { width: 32px; height: 32px; padding: 0; display: grid; place-items: center; font-size: 1rem; flex: none; }
 .tl-updated { font-size: var(--label); color: var(--muted); }
 .tl-head .hdr-btn { padding: 2px 10px; font-size: 0.8rem; }
 .tl-flight { display: grid; gap: 2px; }
@@ -828,7 +832,15 @@ button:disabled { background: var(--card); border-color: var(--border); color: v
 .tl-node.is-missing .tl-time { color: var(--muted); }
 .tl-body { display: grid; gap: 2px; min-width: 0; }
 .tl-body .tl-sub { margin: 0; }
+.tl-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.tl-line .tl-action { margin-top: 0; }
+.tl-body > .cite { justify-self: start; } /* a grid item would otherwise stretch the [n] into a full-width bar */
 .tl-node.is-missing .tl-body strong { color: var(--muted); font-weight: 500; }
+/* the free time: a thick shaded band on the rail + a tinted row, always with its label (never colour alone) */
+.tl-node.is-free { align-items: center; padding-bottom: 0; background: var(--user-bg); border-radius: 8px; }
+.tl-node.is-free::before { display: none; }
+.tl-band { align-self: stretch; justify-self: center; width: 10px; border-radius: 5px; background: var(--accent); opacity: 0.55; }
+.tl-free-label { color: var(--accent); font-size: 1rem; padding: 6px 0; }
 /* 4) every "don't know" offers an action */
 .tl-action {
   justify-self: start; margin-top: 4px; padding: 3px 10px; font-size: 0.82rem; font-weight: 500;

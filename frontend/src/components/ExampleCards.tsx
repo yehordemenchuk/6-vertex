@@ -12,11 +12,20 @@ export function ExampleCards({ lang, disabled, onPick }: { lang: Lang; disabled:
       </h2>
       <div className="examples-grid">
         {DEMO_QUESTIONS.map((ex) => (
-          <button key={ex.question} type="button" className="example" disabled={disabled} onClick={() => onPick(t(lang, ex.question))}>
+          // Short label on screen so all five fit one phone screen; the full question is sent
+          // (and shown as the tooltip).
+          <button
+            key={ex.question}
+            type="button"
+            className="example"
+            disabled={disabled}
+            title={t(lang, ex.question)}
+            onClick={() => onPick(t(lang, ex.question))}
+          >
             <span className="example-icon" aria-hidden="true">
               {ex.icon}
             </span>
-            <span className="example-q">{t(lang, ex.question)}</span>
+            <span className="example-q">{t(lang, ex.label)}</span>
             <span className="example-hint">{t(lang, ex.hint)}</span>
           </button>
         ))}

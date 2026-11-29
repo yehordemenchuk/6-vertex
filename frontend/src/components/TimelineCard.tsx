@@ -127,7 +127,17 @@ export function TimelineCard({ lang, data, fetchedAt, loading, onRefresh, onHide
     verdictTone = 'warn';
     subParts.push(t(lang, 'tlVerdictUnknownSub'));
   }
+  subParts.push(fill(t(lang, 'tlUpdated'), { ago: ago(elapsed, lang) }));
   const verdictSub = subParts.join(' · ');
+
+  // Axis spacing proportional to time, so "2 h free" looks five times longer than "30 min at the gate".
+  // Each segment gets a min-height from its minutes (content can still make it taller).
+  const AXIS_PX = 120; // height the whole Now → departure span may take (keeps the card on one phone screen)
+  const SEG_MIN_PX = 28;
+  const pxPerMin = toDep !== null && toDep > 0 ? AXIS_PX / toDep : 0;
+  const segPx = (minutes?: number | null) =>
+    pxPerMin && minutes && minutes > 0 ? Math.max(SEG_MIN_PX, Math.round(minutes * pxPerMin)) : undefined;
+  const showFree = !departed && free !== null && free > 0 && !!data.gate;
 
   const route = [f.from_iata, f.to_iata].filter(Boolean).join(' → ');
   const kindKey: StringKey = f.kind === 'live' ? 'tlKindLive' : f.kind === 'schedule' ? 'tlKindSchedule' : 'tlKindUnknown';
@@ -135,19 +145,26 @@ export function TimelineCard({ lang, data, fetchedAt, loading, onRefresh, onHide
 
   return (
     <section className="timeline-card" aria-labelledby="tl-title" aria-busy={loading}>
+      {/* One row on a phone: flight · route, then two icon buttons (text labels for screen readers). */}
       <header className="tl-head">
         <h2 id="tl-title" className="section-label">
           <span aria-hidden="true">⏱ </span>
-          {t(lang, 'tlTitle')} · <span className="tl-code">{f.number}</span>
+          <span className="sr-only">{t(lang, 'tlTitle')} · </span>
+          <span className="tl-code">{f.number}</span>
           {route && <span className="tl-muted"> · {route}</span>}
         </h2>
-        <span className="tl-updated">{fill(t(lang, 'tlUpdated'), { ago: ago(elapsed, lang) })}</span>
-        <button type="button" className="hdr-btn" onClick={onRefresh} disabled={loading}>
-          <span aria-hidden="true">↻ </span>
-          {t(lang, 'tlRefresh')}
+        <button
+          type="button"
+          className="hdr-btn tl-icon-btn"
+          onClick={onRefresh}
+          disabled={loading}
+          aria-label={t(lang, 'tlRefresh')}
+          title={t(lang, 'tlRefresh')}
+        >
+          <span aria-hidden="true">↻</span>
         </button>
-        <button type="button" className="hdr-btn" onClick={onHide}>
-          {t(lang, 'tlHide')}
+        <button type="button" className="hdr-btn tl-icon-btn" onClick={onHide} aria-label={t(lang, 'tlHide')} title={t(lang, 'tlHide')}>
+          <span aria-hidden="true">✕</span>
         </button>
       </header>
 
@@ -168,11 +185,20 @@ export function TimelineCard({ lang, data, fetchedAt, loading, onRefresh, onHide
             </span>
           </li>
 
-          <li className={q ? 'tl-node is-span' : 'tl-node is-span is-missing'}>
+          <li className={q ? 'tl-node is-span' : 'tl-node is-span is-missing'} style={{ minHeight: segPx(q?.minutes) }}>
             <span className="tl-time" />
             <span className="tl-dot" aria-hidden="true" />
             <span className="tl-body">
-              <strong>{t(lang, 'tlSecurity')}</strong>
+              <span className="tl-line">
+                <strong>{t(lang, 'tlSecurity')}</strong>
+                {/* The gap becomes an invitation: the next passenger gets the answer. */}
+                {airport && (
+                  <button type="button" className="tl-action" onClick={() => onReportQueue(airport)}>
+                    <span aria-hidden="true">＋ </span>
+                    {t(lang, 'tlReport')}
+                  </button>
+                )}
+              </span>
               {q ? (
                 <span className="tl-sub">
                   {fill(t(lang, 'tlQueueShort'), { m: q.minutes })} {cite(q.source_id)} ·{' '}
@@ -182,25 +208,31 @@ export function TimelineCard({ lang, data, fetchedAt, loading, onRefresh, onHide
               ) : (
                 <span className="tl-sub">{t(lang, 'tlNoQueue')}</span>
               )}
-              {/* The gap becomes an invitation: the next passenger gets the answer. */}
-              {airport && (
-                <button type="button" className="tl-action" onClick={() => onReportQueue(airport)}>
-                  <span aria-hidden="true">＋ </span>
-                  {t(lang, 'tlReport')}
-                </button>
-              )}
             </span>
           </li>
 
-          <li className={data.gate ? 'tl-node' : 'tl-node is-missing'}>
+          {/* The free time, shaded and labelled: the visual payoff of the whole timeline. */}
+          {showFree && (
+            <li className="tl-node is-free" style={{ minHeight: segPx(free) }}>
+              <span className="tl-time" />
+              <span className="tl-band" aria-hidden="true" />
+              <span className="tl-body">
+                <strong className="tl-free-label">{fill(t(lang, 'tlFreeBlock'), { d: duration(free!, lang) })}</strong>
+              </span>
+            </li>
+          )}
+
+          <li className={data.gate ? 'tl-node' : 'tl-node is-missing'} style={{ minHeight: segPx(data.gate?.gate_close_minutes) }}>
             <span className="tl-time">{data.gate?.be_at_gate_local ?? '—'}</span>
             <span className="tl-dot" aria-hidden="true" />
             <span className="tl-body">
-              <strong>
-                {t(lang, 'tlGateLabel')}
-                {f.gate && <> · {fill(t(lang, 'tlGateNo'), { gate: f.gate })}</>}
-              </strong>{' '}
-              {cite(data.gate?.source_id ?? f.gate_source_id)}
+              <span className="tl-line">
+                <strong>
+                  {t(lang, 'tlGateLabel')}
+                  {f.gate && <> · {fill(t(lang, 'tlGateNo'), { gate: f.gate })}</>}
+                </strong>
+                {cite(data.gate?.source_id ?? f.gate_source_id)}
+              </span>
               {data.gate ? (
                 <span className="tl-sub">{fill(t(lang, 'tlGateRule'), { m: data.gate.gate_close_minutes })}</span>
               ) : (
@@ -215,7 +247,10 @@ export function TimelineCard({ lang, data, fetchedAt, loading, onRefresh, onHide
             <span className="tl-time">{dep !== null ? clock(dep, lang) : '—'}</span>
             <span className="tl-dot" aria-hidden="true" />
             <span className="tl-body">
-              <strong>{t(lang, 'tlDepartureLabel')}</strong> {cite(f.source_id)}
+              <span className="tl-line">
+                <strong>{t(lang, 'tlDepartureLabel')}</strong>
+                {cite(f.source_id)}
+              </span>
               <span className="tl-sub">
                 {f.estimated_local && f.departure_local && f.estimated_local !== f.departure_local && (
                   <>{fill(t(lang, 'tlExpected'), { time: clock(wallMs(f.estimated_local)!, lang) })} · </>

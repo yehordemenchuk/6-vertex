@@ -1,5 +1,6 @@
 import json
 import threading
+import time
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
@@ -82,6 +83,15 @@ LANGUAGE_MESSAGE = (
 TIMELINE_TASK = "Collect the timeline facts for this flight and return them by calling the TimelineFacts tool."
 
 TIMELINE_FINALIZE = "Return the timeline facts now by calling the TimelineFacts tool. Do not answer with plain text."
+
+# One more pass when the departure was not confirmed (see Chain.get_timeline)
+TIMELINE_RETRY = ("The departure time could not be confirmed from your facts. Check the three causes and fix them: "
+                  "1) airport_timezone must be the departure airport's IANA time zone (for example Europe/Bratislava); "
+                  "2) the departure time must come from the departure airport's official departures or flight schedule page "
+                  "(search it by the airport's name and the flight number), never from a flight tracker or travel agency; "
+                  "3) departure_source_id must be the id of that source. Then call the TimelineFacts tool again.")
+# A retry is started only if this much time is left before the request timeout
+TIMELINE_RETRY_SECONDS = 25
 
 # Provider errors after which the request can simply be repeated: answered with 503
 PROVIDER_UNAVAILABLE = (openai.RateLimitError, openai.APIConnectionError, openai.InternalServerError)
@@ -279,6 +289,7 @@ class Chain:
         ])
 
         config = {"recursion_limit": 30}
+        started = time.monotonic()
 
         result = self.limited(lambda: self.timeline_agent.invoke(
             {"messages": [HumanMessage(content=content)]}, config=config))
@@ -294,7 +305,29 @@ class Chain:
         if facts is None:
             raise AgentError("The assistant did not return the timeline")
 
-        return build_timeline(facts, result["messages"], lang, flight)
+        response = build_timeline(facts, result["messages"], lang, flight)
+
+        # The first pass often misses the departure (time zone left empty, or the time only found on a
+        # blocked tracker): one more pass in the same conversation, if the request time allows it.
+        # Same receipt checks; the better of the two results is returned.
+        elapsed = time.monotonic() - started
+        missing = response.status != "answered"
+
+        if missing and elapsed < Config.ASK_TIMEOUT_SECONDS - TIMELINE_RETRY_SECONDS:
+            logger.info(f"Timeline {flight.get('number')}: departure not confirmed after {elapsed:.0f}s, retrying once")
+
+            retry = self.limited(lambda: self.timeline_agent.invoke(
+                {"messages": result["messages"] + [HumanMessage(content=TIMELINE_RETRY)]}, config=config))
+
+            retry_facts = retry.get("structured_response")
+
+            if retry_facts is not None:
+                second = build_timeline(retry_facts, retry["messages"], lang, flight)
+
+                if second.status == "answered":
+                    return second
+
+        return response
 
     def get_staff_card(self, session_uuid: str, target_lang: str, lang: str,
                        flight: Optional[dict] = None, question: Optional[str] = None) -> StaffCardResponse:

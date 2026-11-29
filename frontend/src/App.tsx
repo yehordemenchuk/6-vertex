@@ -438,7 +438,11 @@ export default function App() {
           )}
           {turns.length === 0 && (
             <div className="intro">
-              <p className="empty">{t(lang, 'empty')}</p>
+              {/* The pitch in five seconds: the promise, then what it means. */}
+              <div className="hero">
+                <h2 className="hero-title">{t(lang, 'tagline')}</h2>
+                <p className="hero-sub">{t(lang, 'empty')}</p>
+              </div>
               <ExampleCards lang={lang} disabled={busy} onPick={(q) => send(q)} />
               <ReceiptLegend lang={lang} />
             </div>
